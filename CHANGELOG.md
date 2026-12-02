@@ -1,6 +1,13 @@
 # Changelog
 
-## 0.6.11 (unreleased)
+## 0.6.12 (unreleased)
+
+- `s0ix-test.sh night` / `wifi`: a dark wake promoted to a full wake
+  (`Wake  DarkWake to FullWake from Deep Idle … UserActivity`, e.g. opening
+  the lid during a maintenance wake) now ends the sleep too; before, `night`
+  said "woke: (not yet)".
+
+## 0.6.11 (2026-12-02)
 
 - New property `Wi-Fi driver` (always, checked 30 s after boot): the PCI
   network function and the class names of its driver, with a note when it
