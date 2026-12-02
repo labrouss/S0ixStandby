@@ -1,6 +1,37 @@
 # Changelog
 
-## 0.6.12 (unreleased)
+## 0.6.13 (unreleased)
+
+DeepIdleInputWake 1.1.0 (#20, #21, agostino64 / Agustin627):
+
+- One keystroke or trackpad click wakes fully. macOS
+  woke dark from a keyboard or trackpad wake (no `Wake Type` from the
+  platform), and the waking key or click never reached HID as user activity
+  (VoodooPS2 discards the scancode at wake), so a second one was needed. At
+  `picSleepWake(0)` the 8042 byte is classified (make code or `E0`/`E1`
+  prefix only) and the trackpad's IOAPIC redirection entry is read (level
+  entry with Remote IRR set = raised during the halt; IOAPIC from the MADT);
+  an `IOPlatformWakeAction` then publishes the root domain's
+  `Wake Type = User` before XNU picks DarkWake/FullWake, if the sleep was
+  Deep Idle and ACPI `_LID` says the lid is open. RTC, maintenance, network,
+  lid and power-button wakes are unchanged; nothing runs before or during
+  the halt. Only clicks wake the trackpad (I2C-HID SLEEP power state). New
+  diagnostics (`WakeActions`, `KbdWakeByte`, `KbdUserWakes`, `TpLineMap`,
+  `TpLineAtWake`, `TpRteAtWake`, `TpUserWakes`, `UserWakeSource`,
+  `UserWakeResult`, `UserWakePublished`, `LidAtWake`, `WakeActionEarly`),
+  boot-args `-diwnofullwake` (previous behavior), `-diwnotpfullwake` and
+  `-diwnolid`. A second IOKit personality (`DeepIdleInputWakeAction`, on
+  IOResources) receives the wake action; the kext now links IOACPIFamily.
+- Wake setup failures (#20): PS/2 setup stops at the first 8042 timeout and
+  needs a valid scan-enable ACK before the keyboard IRQ is reopened;
+  `diwtppin` only applies to a trackpad already in GPIO mode; a failed GPIO
+  disarm stays pending and is retried after the sleep call returns or before
+  the next arm (the trackpad IRQ is not reopened meanwhile); registry
+  properties are retained while read, and ACPI interrupt bytes are decoded
+  without alignment assumptions. README: why VoodooI2C polling mode can't
+  wake.
+
+## 0.6.12 (2026-12-02)
 
 - `s0ix-test.sh night` / `wifi`: a dark wake promoted to a full wake
   (`Wake  DarkWake to FullWake from Deep Idle … UserActivity`, e.g. opening
@@ -60,6 +91,7 @@
 - DeepIdleInputWake README: second tested machine, HP EliteBook 840 G8
   (keyboard wake works, no stray wakes, S0i3.0 unaffected; trackpad in
   VoodooI2C polling mode can't wake).
+
 
 ## 0.6.6 (2026-12-01)
 

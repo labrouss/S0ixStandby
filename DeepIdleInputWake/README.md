@@ -2,6 +2,8 @@
 
 Optional companion kext (a Lilu plugin) that lets the internal **PS/2 keyboard**
 (VoodooPS2) and an **I2C-HID trackpad** (VoodooI2C) wake macOS from Deep Idle.
+Trackpad wake requires a working GPIO or APIC interrupt. A trackpad running in
+[polling mode](#trackpads-in-polling-mode) cannot wake the system from Deep Idle.
 S0ixStandby.kext itself stays plain IOKit; this kext is only needed for
 keyboard/trackpad wake.
 
@@ -30,6 +32,50 @@ Two Lilu routes in AppleACPIPlatform:
   (`disableInterrupt`): the trackpad driver is still asleep and its level
   interrupt would keep firing. Also done when `sleepPlatform` returns (aborted sleep).
 
+### One keystroke or click = full wake
+
+On Intel, XNU decides between DarkWake and FullWake right after the platform
+returns from sleep (`IOPMrootDomain::powerChangeDone`), from the root domain's
+`Wake Type`: `User` → full wake, nothing → dark wake. An IRQ 1 or GPIO wake
+leaves it empty, so macOS wakes dark, and the keystroke that would promote it is
+usually lost: VoodooPS2 resets the 8042 at wake (`resetController` →
+`flushDataPort`, `initKeyboard` resets its ring buffer), and a key event that
+gets through before XNU's wake evaluation is dropped after a lid-close sleep.
+The second key then promotes the dark wake. A trackpad click behaves the same
+way: it wakes dark and does not come out of VoodooI2CHID's resume as user
+activity, so a second click was needed.
+
+The kext reports the keystroke or the click the way a Mac's platform driver
+does:
+
+- `picSleepWake(0)` (interrupts still off, IRQ 1 not serviced yet): if the
+  8042 holds a keyboard byte, it is read; only a make code or an `E0`/`E1`
+  prefix counts. ACK, BAT, resend, error, break codes and aux data don't, so
+  RTC, maintenance, network, lid and power-button wakes are not affected. The
+  byte is not typed (VoodooPS2 would discard it anyway).
+- Same place, for the trackpad: VoodooGPIO has no way to tell whether its pin
+  fired (`disableInterrupt` clears the status), so the redirection entry of
+  the trackpad's IOAPIC line is read (IOAPIC located through the ACPI MADT;
+  the other CPUs are halted and interrupts are off, so nothing else uses the
+  IOAPIC's index register then, and it is put back). A level-triggered entry
+  with Remote IRR set was delivered during the halt and not serviced yet: the
+  trackpad pin, the only one armed on that line, raised it.
+- `IOPlatformWakeAction` (XNU's wake queue, after `sleepPlatform` returned and
+  before the root domain reads `Wake Type`; received by a second IOService,
+  personality `DeepIdleInputWakeAction` on IOResources): after a keystroke
+  or trackpad wake from Deep Idle, `_LID` of the ACPI lid (`PNP0C0D`) is evaluated; with
+  the lid open and no wake type already published, `Wake Type = User`. macOS
+  then goes straight to FullWake: no dark wake, no promotion.
+
+No synthetic HID event, no polling, nothing changes before or during the halt.
+With the lid closed (or `_LID` failing) the wake stays a dark wake as before.
+
+Only a click wakes, not a light touch: VoodooI2CHID puts the touchpad in the
+I2C-HID SLEEP power state at sleep, where many touchpads stop scanning for
+touches and only raise their interrupt for a button press. Waking on touch would need
+the touchpad kept scanning through Deep Idle (more power, and wakes from
+anything brushing it).
+
 Nothing machine-specific is hard-coded. The trackpad is the VoodooI2C device
 named `TPD0`/`TPAD`/`TPL0`… (or the only one with an interrupt), its pin is
 VoodooI2C's `gpioPin`, and its line is the GPIO controller's
@@ -40,6 +86,27 @@ registered. If anything does not match, that part stays off.
 Based on `kern_g15_kbdwake.cpp` by rodgod-rr
 ([WhateverXe #80](https://github.com/b00t0x/WhateverXe/issues/80)), written for a
 Dell G15 5530 with its trackpad pad hard-coded.
+
+## Trackpads in polling mode
+
+VoodooI2CHID uses a software timer to read I2C input reports in polling mode.
+It disables that timer when the device enters its sleep state and re-enables
+it after the system resumes. Touches can be read while the system is awake.
+During Deep Idle, a touch cannot run the polling timer or deliver an interrupt
+through the driver's polling path. [VoodooI2CHID driver source](https://github.com/VoodooI2C/VoodooI2CHID/blob/master/VoodooI2CHID/VoodooI2CHIDDevice.cpp)
+
+DeepIdleInputWake arms an existing hardware interrupt. In GPIO mode it unmasks
+the registered VoodooGPIO pin and reopens the GPIO controller's IOAPIC line.
+In APIC mode it reopens the trackpad's IOAPIC line directly. Either path lets an
+interrupt reach the processor while it is idle. Boot arguments such as
+`diwtppin` and `diwtpirq` only select an existing pin or line and cannot
+turn a polling device into an interrupt-driven device.
+
+Automatic detection looks for `GPIO` or `APIC` in the device's
+`Interrupt Mode` property. If your device supports interrupts, check whether
+`-vi2c-force-polling` or a `force-polling` property forces polling.
+Keyboard wake is configured separately.
+[VoodooI2C polling mode documentation](https://github.com/VoodooI2C/VoodooI2C/blob/master/Documentation/Polling%20Mode.md)
 
 ## Build and install
 
@@ -64,9 +131,12 @@ needed when detection works.
 | `-diwoff` | don't load |
 | `-diwnokbd` | no keyboard wake |
 | `-diwnotp` | no trackpad wake |
+| `-diwnofullwake` | keyboard and trackpad wakes stay dark wakes (previous behavior; the 8042 byte is left alone) |
+| `-diwnotpfullwake` | trackpad wakes stay dark wakes (its IOAPIC line is not read) |
+| `-diwnolid` | report a keyboard or trackpad wake as a user wake without checking `_LID` |
 | `diwkbdirq=N` | keyboard IOAPIC line (default: the PS/2 ACPI device, else ISA IRQ 1) |
 | `diwtpdev=NAME` | VoodooI2C device of the trackpad (e.g. `TPD0`) |
-| `diwtppin=N` | trackpad GPIO pin in VoodooGPIO numbering (= `gpioPin` in ioreg; GPP_B3 on Tiger Lake-LP is 3) |
+| `diwtppin=N` | pin override for a trackpad already in GPIO mode, using VoodooGPIO numbering (`gpioPin` in IORegistry) |
 | `diwtpirq=N` | trackpad line: the GPIO controller's (or the device's in APIC mode) |
 | `-diwdbg` | debug log |
 | `-diwbeta` | allow macOS newer than Tahoe |
@@ -87,9 +157,36 @@ ioreg -l -w0 -d1 | grep -E '"DeepIdleInputWake[A-Za-z]*" = '
   5 polling mode, 6 no VoodooGPIO, 7 line not found → `diwtpirq`; KbdState 2 off,
   3 no VoodooPS2, 4 bad line); `*Reopen`, `TpEnableRet`, `TpDisableRet` 0 = success.
 
-A keyboard wake shows in `pmset -g log` as `DarkWake to FullWake from Deep Idle
-… due to UserActivity Assertion`. When testing, make sure nothing denies system
-sleep (`pmset -g assertions | grep -i deny`): with such an assertion (Internet
+A polling trackpad may report `TpState = 3` because automatic detection only
+considers GPIO and APIC devices. If `diwtpdev=NAME` explicitly selects a device
+in polling mode, it can report `TpState = 5` instead. Check the device's
+`Interrupt Mode` in IORegistry to confirm its mode.
+
+- Keystroke wakes (same dictionary): `WakeAction = 1` when the wake action was
+  requested; `WakeActions` counts its calls (one per wake);
+  `WakeActionEarly` must stay 0. `KbdWakeByte` is what the 8042 held at wake
+  (0 nothing, 1 make code, 2 `E0`/`E1` prefix, 3 break, 4 ACK/BAT/resend/echo,
+  5 error, 6 aux data, 7 not read: `-diwnofullwake` or no wake action; the
+  scancode itself is not kept). `KbdUserWakes` counts keystroke wakes,
+  `UserWakePublished` those reported as `Wake Type = User`. `UserWakeResult`
+  for the last one: 1 published, 2 already `User`, 3 the platform set another type (kept), 4 lid closed,
+  5 `_LID` failed, 6 not a Deep Idle sleep. `LidAtWake`: 1 open, 2 closed,
+  3 no lid device, 4 `_LID` failed, 5 check off.
+- Trackpad wakes (same dictionary): `TpLineMap` 1 = its IOAPIC was found and
+  mapped (2 no MADT, 3 no IOAPIC for the line, 4 map failed); `TpLineAtWake`
+  for the last wake: 1 pending (trackpad wake), 2 idle, 3 edge-triggered line
+  (not usable), 4 line past the IOAPIC's last entry; `TpRteAtWake` the raw
+  redirection entry; `TpUserWakes` counts trackpad wakes; `UserWakeSource`
+  of the last user wake: 1 keyboard, 2 trackpad, 3 both.
+
+A keyboard or trackpad wake should show in `pmset -g log` as `Wake from Deep Idle … due to
+…/User` (the part after `/` is the root domain's `Wake Type`), with no
+`DarkWake` line before it. With `-diwnofullwake` (the earlier behavior) it
+shows as `DarkWake to FullWake from Deep Idle … due to UserActivity Assertion`
+after a second key. RTC, maintenance and network wakes must still show `DarkWake`.
+
+When testing, make sure nothing denies system sleep
+(`pmset -g assertions | grep -i deny`): with such an assertion (Internet
 Sharing, or a virtual machine using shared networking) macOS only enters
 DarkWake and any key "wakes" a machine that never slept.
 
