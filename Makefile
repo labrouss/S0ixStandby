@@ -10,7 +10,11 @@ KEXT       := S0ixStandby
 BUNDLE_ID  := com.labrouss.S0ixStandby
 # Kext version must be numeric (x.y.z): it comes from the VERSION file.
 VERSION    := $(shell cat VERSION)
-GITREV     := $(shell git describe --always --dirty 2>/dev/null || echo nogit)
+# --tags: actions/checkout fetches the pushed tag as a lightweight ref, which
+# plain describe skips (0.6.12/0.6.13 assets were named after the previous tag).
+GITREV     := $(shell git describe --tags --always --dirty 2>/dev/null || echo nogit)
+# Release builds of the tag itself: no git suffix in the zip name.
+DISTREV    := $(if $(filter v$(VERSION),$(GITREV)),,-$(GITREV))
 SDK        ?= MacKernelSDK
 MIN_OS     ?= 10.13
 BUILD      := build
@@ -60,8 +64,8 @@ $(OUT): $(OBJS) $(KEXT)/Info.plist
 	@echo "Built $@ ($(VERSION), $(GITREV))"
 
 dist: all
-	cd $(BUILD)/$(CONFIG) && zip -qry ../$(KEXT)-$(VERSION)-$(GITREV)-$(CONFIG).zip $(KEXT).kext
-	@echo "Packed $(BUILD)/$(KEXT)-$(VERSION)-$(GITREV)-$(CONFIG).zip"
+	cd $(BUILD)/$(CONFIG) && zip -qry ../$(KEXT)-$(VERSION)$(DISTREV)-$(CONFIG).zip $(KEXT).kext
+	@echo "Packed $(BUILD)/$(KEXT)-$(VERSION)$(DISTREV)-$(CONFIG).zip"
 
 clean:
 	rm -rf $(BUILD)

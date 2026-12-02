@@ -1,6 +1,14 @@
 # Changelog
 
-## 0.6.13 (unreleased)
+## 0.6.14 (unreleased)
+
+- Release asset names: the build used plain `git describe`, which skips the
+  lightweight tag ref actions/checkout creates for the pushed tag, so the
+  0.6.12/0.6.13 kext zips were named after the previous tag
+  (`S0ixStandby-0.6.13-v0.6.12-1-g…`). Now `describe --tags`, and a build of
+  the release tag itself is just `S0ixStandby-<version>-<config>.zip`.
+
+## 0.6.13 (2026-12-02)
 
 DeepIdleInputWake 1.1.0 (#20, #21, agostino64 / Agustin627):
 
