@@ -1,6 +1,16 @@
 # Changelog
 
-## 0.6.14 (unreleased)
+## 0.6.15 (unreleased)
+
+- DeepIdleInputWake 1.1.1: no reply to the scan-enable command (0xF4) no
+  longer disarms keyboard wake. 1.1.0 (#20) required the ACK, but on the HP
+  840 G8 it never arrives in time during the sleep call (VoodooPS2's IRQ 1
+  handler can take it), so the keyboard was not armed at all (`KbdErrors`
+  64, `KbdAck` 0, `KbdStatusAtWake`/`KbdWakeByte` never set). A timeout is
+  recorded (`KbdErrors` 64) and the keyboard is armed, as before 1.1.0; an
+  explicit non-ACK reply still disarms it (`KbdErrors` 0xC0).
+
+## 0.6.14 (2026-12-02)
 
 - Release asset names: the build used plain `git describe`, which skips the
   lightweight tag ref actions/checkout creates for the pushed tag, so the

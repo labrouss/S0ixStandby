@@ -94,7 +94,7 @@ enum Diag : uint32_t {
 	DKbdCmdBefore,    // 8042 command byte left by VoodooPS2
 	DKbdCmdAfter,     // command byte written (keyboard IRQ and clock on)
 	DKbdAck,          // keyboard reply to 0xF4 (0xFA = ACK)
-	DKbdErrors,       // 8042 timeout bitmask, 0 = ok
+	DKbdErrors,       // 8042 setup: 0 ok, 1..32 timeout at that step, 64 no reply to 0xF4 (still armed), 0x80 no 8042, 0xC0 keyboard refused 0xF4
 	DKbdIrqReopen,    // HandleSleepWake(2, line) result, 0 = success
 	DKbdStatusAtWake, // 8042 status at picSleepWake(0), bit 0 = key data waiting
 	DTpState,         // see TpState
@@ -415,9 +415,16 @@ bool keyboardOn() {
 	put(DKbdCmdAfter, ncb);
 	if (!waitIn()) return fail(32);
 	outb(0x60, 0xF4);                                            // keyboard: enable scanning
-	if (!readOut(&ack)) return fail(64);
+	// No reply in time is not a failure: VoodooPS2's IRQ 1 handler can take the ACK first (the
+	// controller is otherwise fine, steps 1-32 passed), and keyboard wake worked that way on the
+	// HP 840 G8 (KbdErrors 64, KbdAck 0). An explicit non-ACK reply (resend 0xFE, error) is.
+	if (!readOut(&ack)) {
+		flush();
+		put(DKbdErrors, 64);
+		return true;
+	}
 	put(DKbdAck, ack);
-	if (ack != 0xFA) return fail(64);
+	if (ack != 0xFA) return fail(128 | 64);
 	flush();
 	put(DKbdErrors, 0);
 	return true;

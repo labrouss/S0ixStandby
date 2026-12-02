@@ -9,7 +9,7 @@
 
 KEXT      := DeepIdleInputWake
 BUNDLE_ID := com.agostino64.DeepIdleInputWake
-VERSION   := 1.1.0
+VERSION   := 1.1.1
 SDK       ?= ../MacKernelSDK
 LILU      ?= ../Lilu
 BUILD     := build
