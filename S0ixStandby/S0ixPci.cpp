@@ -366,6 +366,8 @@ uint8_t s0ixI219Gen(uint16_t did)
 static inline uint32_t e1kR(volatile uint32_t *m, uint32_t off) { return m[off / 4]; }
 static inline void e1kW(volatile uint32_t *m, uint32_t off, uint32_t v) { m[off / 4] = v; (void)m[0x8 / 4]; }
 
+static uint32_t e1kMdicLast;      // last MDIC value read back (diagnostics, #14)
+
 static bool e1kMdic(volatile uint32_t *m, uint32_t reg, bool write, uint16_t &val)
 {
 	uint32_t cmd = (reg << 16) | (1u << 21) | (write ? (kMdicWr | val) : kMdicRd);
@@ -373,6 +375,7 @@ static bool e1kMdic(volatile uint32_t *m, uint32_t reg, bool write, uint16_t &va
 	for (uint32_t i = 0; i < 1920; i++) {           // 1920 x 50 us, as e1000e (GEN_POLL_TIMEOUT x 3)
 		IODelay(50);
 		uint32_t r = e1kR(m, kE1kMdic);
+		e1kMdicLast = r;
 		if (r & kMdicRdy) {
 			if ((r & kMdicErr) || ((r >> 16) & 0x1F) != reg) return false;
 			if (!write) val = (uint16_t)r;
@@ -409,32 +412,63 @@ static inline void e1kSet(volatile uint32_t *m, uint32_t off, uint32_t set, uint
 	e1kW(m, off, (e1kR(m, off) | set) & ~clr);
 }
 
-// e1000e_s0ix_entry_flow(). Returns a short note.
+// The PHY half of e1000e_s0ix_exit_flow(): K1 / clock request back, CGF and
+// SMBus force cleared. Caller holds SWFLAG.
+static bool e1kPhyRestore(volatile uint32_t *m)
+{
+	uint16_t v = 0;
+	bool ok = e1kPhy(m, kPhyPmCtrl, false, v);
+	if (ok) { v = (uint16_t)((v & 0xFBFF) | kPmCtrlK1ClkReq); ok = e1kPhy(m, kPhyPmCtrl, true, v); }
+	if (ok) ok = e1kPhy(m, kPhyCgf, false, v);
+	if (ok) { v &= 0xFFDF; ok = e1kPhy(m, kPhyCgf, true, v); }
+	if (ok) ok = e1kPhy(m, kPhySmb, false, v);
+	if (ok) { v &= (uint16_t)~kSmbForce; ok = e1kPhy(m, kPhySmb, true, v); }
+	return ok;
+}
+
+// e1000e_s0ix_entry_flow(). Returns a short note. If the PHY part fails the
+// whole entry is skipped (l.s0ixSkipped): the MAC part alone kept the package
+// at PC8 instead of PC10 on an I219-V (#14).
 const char *S0ixStandby::i219Entry(LanDev &l)
 {
 	volatile uint32_t *m = l.reg;
+	l.s0ixSkipped = false;
 	l.s0ixMe = l.i219Gen == 2 && (e1kR(m, kE1kFwsm) & kE1kFwValid);
 	const char *note = "S0ix entry done";
 	if (l.s0ixMe) {
 		e1kSet(m, kE1kH2me, kE1kStartDpg, kE1kExitDpg);
 		note = "S0ix entry done (ME)";
 	} else {
+		static const char *const kStep[] = { "SWFLAG not granted", "PM_CTRL read", "PM_CTRL write",
+			"CGFREG read", "CGFREG write", "SMB_CTRL read", "SMB_CTRL write", "DFT_CTRL read", "DFT_CTRL write" };
+		const uint32_t extcnf0 = e1kR(m, kE1kExtcnf);
+		e1kMdicLast = 0;
+		uint32_t step = 0;
 		bool phyOk = e1kSwflag(m, true);
 		if (phyOk) {
 			uint16_t v = 0;
-			phyOk = e1kPhy(m, kPhyPmCtrl, false, v);
-			if (phyOk) { v = (uint16_t)((v & ~kPmCtrlK1ClkReq) | (1u << 10)); phyOk = e1kPhy(m, kPhyPmCtrl, true, v); }
-			if (phyOk) phyOk = e1kPhy(m, kPhyCgf, false, v);
-			if (phyOk) { v |= (1u << 5); phyOk = e1kPhy(m, kPhyCgf, true, v); }
-			if (phyOk) phyOk = e1kPhy(m, kPhySmb, false, v);
-			if (phyOk) { v |= kSmbForce; phyOk = e1kPhy(m, kPhySmb, true, v); }
+			step = 1; phyOk = e1kPhy(m, kPhyPmCtrl, false, v);
+			if (phyOk) { step = 2; v = (uint16_t)((v & ~kPmCtrlK1ClkReq) | (1u << 10)); phyOk = e1kPhy(m, kPhyPmCtrl, true, v); }
+			if (phyOk) { step = 3; phyOk = e1kPhy(m, kPhyCgf, false, v); }
+			if (phyOk) { step = 4; v |= (1u << 5); phyOk = e1kPhy(m, kPhyCgf, true, v); }
+			if (phyOk) { step = 5; phyOk = e1kPhy(m, kPhySmb, false, v); }
+			if (phyOk) { step = 6; v |= kSmbForce; phyOk = e1kPhy(m, kPhySmb, true, v); }
 			if (phyOk) e1kSet(m, kE1kCtrlExt, kE1kForceSmbus, 0);
-			if (phyOk) phyOk = e1kPhy(m, kPhyDft, false, v);
-			if (phyOk) { v |= (1u << 0) | (1u << 7) | (1u << 8) | (1u << 9); phyOk = e1kPhy(m, kPhyDft, true, v); }
+			if (phyOk) { step = 7; phyOk = e1kPhy(m, kPhyDft, false, v); }
+			if (phyOk) { step = 8; v |= (1u << 0) | (1u << 7) | (1u << 8) | (1u << 9); phyOk = e1kPhy(m, kPhyDft, true, v); }
+			// A write already went through: put the PHY back before giving up.
+			if (!phyOk && step > 2) { (void)e1kPhyRestore(m); e1kSet(m, kE1kCtrlExt, 0, kE1kForceSmbus); }
 			e1kSwflag(m, false);
 		}
 		l.s0ixPhyOk = phyOk;
-		if (!phyOk) note = "S0ix entry: PHY not reachable, MAC part only";
+		if (!phyOk) {
+			// CTRL bit 16/17: LANPHYPC override/value (PHY power switch); STATUS bit 10: PHY reset asserted.
+			snprintf(l.s0ixDiag, sizeof(l.s0ixDiag),
+			         "S0ix entry skipped: PHY not reachable (%s; MDIC 0x%08x, EXTCNF 0x%08x, FWSM 0x%08x, CTRL 0x%08x, STATUS 0x%08x)",
+			         kStep[step < 9 ? step : 0], e1kMdicLast, extcnf0, e1kR(m, kE1kFwsm), e1kR(m, 0x0), e1kR(m, 0x8));
+			l.s0ixSkipped = true;
+			return l.s0ixDiag;
+		}
 		e1kSet(m, kE1kExtcnf, kE1kGatePhyCfg, 0);
 		e1kSet(m, kE1kDpgfr, 1u << 2, 0);
 		e1kSet(m, kE1kCtrlExt, kE1kDmaDynClk, 0);
@@ -470,13 +504,7 @@ const char *S0ixStandby::i219Exit(LanDev &l)
 		e1kW(m, kE1kCtrlExt, e1kR(m, kE1kCtrlExt) & 0xFFF7FFFFu);
 		if (l.s0ixPhyOk) {
 			if (e1kSwflag(m, true)) {
-				uint16_t v = 0;
-				bool ok = e1kPhy(m, kPhyPmCtrl, false, v);
-				if (ok) { v = (uint16_t)((v & 0xFBFF) | kPmCtrlK1ClkReq); ok = e1kPhy(m, kPhyPmCtrl, true, v); }
-				if (ok) ok = e1kPhy(m, kPhyCgf, false, v);
-				if (ok) { v &= 0xFFDF; ok = e1kPhy(m, kPhyCgf, true, v); }
-				if (ok) ok = e1kPhy(m, kPhySmb, false, v);
-				if (ok) { v &= (uint16_t)~kSmbForce; ok = e1kPhy(m, kPhySmb, true, v); }
+				bool ok = e1kPhyRestore(m);
 				e1kSwflag(m, false);
 				if (!ok) note = "S0ix exit: PHY write failed";
 			} else {

@@ -1544,7 +1544,7 @@ void S0ixStandby::lanSleep()
 		LanDev &l = lan[k];
 		l.d3Set = l.d3Done = l.bmeCleared = l.drvCleared = l.restored = false;
 		l.mseSleep = l.mseWake = false;
-		l.s0ixDone = l.s0ixMe = l.s0ixPhyOk = false;
+		l.s0ixDone = l.s0ixMe = l.s0ixPhyOk = l.s0ixSkipped = false;
 		l.s0ixNote = l.s0ixExitNote = nullptr;
 		l.note = "";
 		l.pmSleep = l.dev->configRead16(l.pmCap + 4);
@@ -1580,7 +1580,7 @@ void S0ixStandby::lanSleep()
 				// Linux order: hardware control released first, then the S0ix entry flow.
 				if (i219Eligible(l) && l.ctrlExt != 0xFFFFFFFF) {
 					l.s0ixNote = i219Entry(l);
-					l.s0ixDone = true;
+					l.s0ixDone = !l.s0ixSkipped;    // nothing to undo at wake if skipped
 				}
 				if (l.mseSleep) l.dev->configWrite16(kIOPCIConfigCommand, l.cmdSleep);
 				if (!d0) l.dev->configWrite16(l.pmCap + 4, (uint16_t)((l.pmSleep & ~0x8003u) | 3u));

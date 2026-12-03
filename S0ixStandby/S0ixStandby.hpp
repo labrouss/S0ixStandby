@@ -300,7 +300,8 @@ private:
 		// -s0ixlans0ix (S0ixPci.cpp): e1000e S0ix flow for the PCH I219
 		uint8_t i219Gen;            // 0 none, 1 CNP..TGP (driver flow), 2 ADP+ (ME flow if FW valid)
 		uint64_t mapLen;
-		bool s0ixDone, s0ixMe, s0ixPhyOk;
+		bool s0ixDone, s0ixMe, s0ixPhyOk, s0ixSkipped;
+		char s0ixDiag[176];         // why the PHY part failed (#14)
 		const char *s0ixNote, *s0ixExitNote;
 	};
 	LanDev lan[kMaxLan] {};

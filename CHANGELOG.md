@@ -1,6 +1,16 @@
 # Changelog
 
-## 0.6.16 (unreleased)
+## 0.6.17 (unreleased)
+
+- `-s0ixlans0ix` (#14): when the PHY steps fail, the I219 S0ix entry is now
+  skipped as a whole (and nothing is undone at wake). The MAC part alone
+  (power gating without K1 / forced SMBus / PLL off) kept an I219-V at PC8
+  instead of PC10 with `-s0ixlanpm` only. The note says which step failed
+  (SWFLAG not granted, or which PHY read/write) with MDIC, EXTCNF_CTRL,
+  FWSM, CTRL (LANPHYPC override/value) and STATUS (PHY reset); a PHY write
+  that already went through is put back first.
+
+## 0.6.16 (2026-12-03)
 
 - `s0ix-test.sh night`: a sleep that started on AC and ended on battery (or
   the reverse) gets its drain only over the battery part, from the first
