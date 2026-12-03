@@ -1,6 +1,14 @@
 # Changelog
 
-## 0.6.15 (unreleased)
+## 0.6.16 (unreleased)
+
+- `s0ix-test.sh night`: a sleep that started on AC and ended on battery (or
+  the reverse) gets its drain only over the battery part, from the first
+  `Using Batt` log line to the first `Using AC` line or the wake; a start at
+  99-100 % is flagged as a lower bound (the gauge sits at full for a while).
+- DeepIdleInputWake README: HP 840 G8 one-key full wake with 1.1.1.
+
+## 0.6.15 (2026-12-03)
 
 - DeepIdleInputWake 1.1.1: no reply to the scan-enable command (0xF4) no
   longer disarms keyboard wake. 1.1.0 (#20) required the ACK, but on the HP

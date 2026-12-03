@@ -133,15 +133,28 @@ cmd_night() {
 	echo "woke:  ${wake:-(not yet)}" | cut -c1-140
 	echo "dark wakes in between: $darks"
 	if [ -n "$wake" ]; then
-		awk -v a="$start" -v b="$wake" 'BEGIN{
-			cmd="date -j -f \"%Y-%m-%d %H:%M:%S\" \"" substr(a,1,19) "\" +%s"; cmd | getline s; close(cmd);
-			cmd="date -j -f \"%Y-%m-%d %H:%M:%S\" \"" substr(b,1,19) "\" +%s"; cmd | getline e; close(cmd);
-			match(a,/Charge:[0-9]+/); ca=substr(a,RSTART+7,RLENGTH-7);
-			match(b,/Charge:[0-9]+/); cb=substr(b,RSTART+7,RLENGTH-7);
-			ac=(a ~ /Using AC/ && b ~ /Using AC/);
-			h=(e-s)/3600; printf "length %.2f h, gauge %s%% -> %s%%", h, ca, cb;
-			if (ac) printf " (on AC: no drain figure)";
-			else if (h>0 && ca!="" && cb!="") printf " = %.2f %%/h", (ca-cb)/h; printf "\n" }'
+		# The battery part of the sleep: a sleep can start on AC and end on battery
+		# (or the reverse); the drain is computed only over the time on battery.
+		pmset -g log | grep -iE "Using (AC|Batt)" |
+			awk -v st="$st" -v wt="$wt" 'substr($0,1,19) >= st && substr($0,1,19) <= wt' > /tmp/s0ix-test-pw.$$
+		local b0 b1
+		if echo "$start" | grep -q "Using AC"; then b0=$(grep -m1 -iE "Using Batt" /tmp/s0ix-test-pw.$$); else b0="$start"; fi
+		if [ -n "$b0" ]; then
+			b1=$(awk -v t="$(echo "$b0" | cut -c1-19)" 'substr($0,1,19) > t' /tmp/s0ix-test-pw.$$ | grep -m1 "Using AC")
+			[ -z "$b1" ] && b1="$wake"
+		fi
+		awk -v a="$start" -v b="$wake" -v p="$b0" -v q="$b1" '
+		function secs(x,   c, r) { c="date -j -f \"%Y-%m-%d %H:%M:%S\" \"" substr(x,1,19) "\" +%s"; c | getline r; close(c); return r }
+		function chg(x) { if (match(x,/Charge: ?[0-9]+/)) { x=substr(x,RSTART,RLENGTH); gsub(/[^0-9]/,"",x); return x } return "" }
+		BEGIN{
+			h=(secs(b)-secs(a))/3600; printf "length %.2f h, gauge %s%% -> %s%%", h, chg(a), chg(b);
+			if (p=="") { printf " (on AC the whole time: no drain figure)\n"; exit }
+			hb=(secs(q)-secs(p))/3600; c0=chg(p); c1=chg(q);
+			if (p!=a || q!=b) printf "\n  on battery %s -> %s: %.2f h, %s%% -> %s%%", substr(p,12,8), substr(q,12,8), hb, c0, c1;
+			if (hb>0 && c0!="" && c1!="") printf " = %.2f %%/h", (c0-c1)/hb;
+			if (c0>=99) printf " (started at full charge: the gauge can sit at 100%% for a while, so read this as a lower bound)";
+			printf "\n" }'
+		rm -f /tmp/s0ix-test-pw.$$
 	fi
 	} | out
 	rm -f /tmp/s0ix-test-pm.$$ /tmp/s0ix-test-pm2.$$

@@ -203,3 +203,8 @@ VoodooGPIO), S0ixStandby 0.6.6, WhateverXe 0.8.6 with #203: keyboard wake
 works (`KbdState 1`, IRQ 1); no stray wakes and no effect on sleep depth
 (S0i3.0 97 % of SLP_S0 with keyboard wake armed). The trackpad can't wake
 in polling mode (`TpState 3`): it has no interrupt; use `-diwnotp`.
+With 1.1.1 (S0ixStandby 0.6.15, WhateverXe 0.8.7 + #203): one keystroke after
+`pmset sleepnow` gives `Wake from Deep Idle … due to /User` with no DarkWake
+(`KbdWakeByte 1`, `UserWakeResult 1`, `WakeActionEarly 0`); `KbdErrors 64`
+there (no `0xF4` ACK during the sleep call, keyboard still armed). A
+10-round RTC sleep loop stayed `RTC/Alarm`, S0i3.0 97 %.
