@@ -30,6 +30,28 @@ prop() {   # value of one S0ixStandby property
 
 batt() { pmset -g batt | grep -Eo '[0-9]+%;[^;]*' | head -1; }
 
+# Reports are rotated by macOS (a few .gpuRestart are kept): copy each new one
+# to ~/gpu-reports of the user who ran sudo.
+KEEP="$(eval echo "~${SUDO_USER:-root}")/gpu-reports"
+keep_report() {
+	mkdir -p "$KEEP" && cp -n "$1" "$KEEP/" 2>/dev/null
+	[ -n "$SUDO_USER" ] && chown -R "$SUDO_USER" "$KEEP" 2>/dev/null
+	say "   copied to $KEEP/"
+}
+
+# A loop on a GPU that already restarted this boot ends in a sleep-time panic
+# (IOGraphics gate held): refuse unless FORCE=1. Event time from the file name.
+boot=$(sysctl -n kern.boottime | sed -E 's/^[^0-9]*([0-9]+).*/\1/')
+for f in "$REPORTS"/*.gpuRestart; do
+	[ -e "$f" ] || continue
+	d=$(basename "$f" | grep -Eo '[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{6}' | head -1)
+	t=$(date -j -f '%Y-%m-%d-%H%M%S' "$d" +%s 2>/dev/null) || continue
+	if [ "$t" -ge "$boot" ] && [ "${FORCE:-0}" != 1 ]; then
+		echo "GPU restart this boot ($(basename "$f")): the GPU may be hung, and sleeping now"
+		echo "can panic. Reboot first, or run with FORCE=1 to loop anyway."; exit 1
+	fi
+done
+
 if pmset -g batt | grep -q "AC Power" && nvram boot-args 2>/dev/null | grep -q -- -s0ixacnortc; then
 	echo "On AC with -s0ixacnortc: RTC wakes are blocked. Unplug or remove the flag."; exit 1
 fi
@@ -37,6 +59,8 @@ fi
 say "== sleep-loop $(date): $COUNT x ${SECS} s asleep, ${PAUSE} s awake between"
 say "kexts: $(kextstat 2>/dev/null | grep -Eo '(S0ixStandby|WhateverXe) \([0-9.]+\)' | tr '\n' ' ')"
 say "boot-args: $(nvram boot-args 2>/dev/null | cut -f2-)"
+ishnow=$(prop 'ISH PCI PM')
+case "$ishnow" in pending*) say "note: ISH not up yet ($ishnow): the first rounds may show S0i2.0 instead of S0i3.0";; esac
 say "scheduled wakes (one inside a sleep ends it early):"
 pmset -g sched | sed 's/^/  /' | tee -a "$LOG"
 STAMP=$(mktemp)
@@ -64,13 +88,13 @@ for i in $(seq 1 "$COUNT"); do
 	ish=$(prop 'ISH PCI power state'); [ -n "$ish" ] && say "   ISH $ish"
 	r=$(newest_report "$STAMP")
 	if [ -n "$r" ]; then
-		say "   NEW REPORT: $r; stopping (run wake-report.sh)"; break
+		say "   NEW REPORT: $r; stopping (run wake-report.sh)"; keep_report "$r"; break
 	fi
 	if [ "$i" -lt "$COUNT" ]; then
 		say "   awake for ${PAUSE} s (use it: a video, a display sleep)"
 		sleep "$PAUSE"
 		r=$(newest_report "$STAMP")
-		[ -n "$r" ] && { say "   NEW REPORT while awake: $r; stopping"; break; }
+		[ -n "$r" ] && { say "   NEW REPORT while awake: $r; stopping"; keep_report "$r"; break; }
 	fi
 done
 rm -f "$STAMP"

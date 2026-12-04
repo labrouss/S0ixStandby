@@ -1,6 +1,19 @@
 # Changelog
 
-## 0.6.18 (unreleased)
+## 0.6.19 (unreleased)
+
+- `sleep-loop.sh`: refuses to start when a GPU restart report exists for this
+  boot (a sleep on a hung GPU timed out on the IOGraphics gate and panicked);
+  `FORCE=1` overrides. Notes when the ISH is not up yet (first rounds then
+  show S0i2.0). Copies each new report to `~/gpu-reports` of the sudo user,
+  since macOS keeps only a few `.gpuRestart` files.
+- `s0ix-test.sh`: "new reports this boot" no longer lists a `.panic` (it is
+  always from the previous boot, and `kern.boottime` moves with Deep Idle,
+  so a panic minutes before the reboot looked newer than the boot); a panic
+  within the hour before the boot is shown as "previous boot ended in a
+  panic".
+
+## 0.6.18 (2026-12-04)
 
 - `-s0ixlans0ix` (#14): on the I219-V the PHY stopped answering right after
   the K1 writes (PM_CTRL, CGFREG); the SMB_CTRL write failed and so did the

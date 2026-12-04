@@ -42,11 +42,13 @@ raw_batt() {   # current mAh, max mAh, mV
 		END {print c+0, m+0, v+0}'
 }
 
-new_reports() {   # panic / GPU restart / shutdown stall reports since boot
+new_reports() {   # GPU restart / shutdown stall reports since boot
 	# The date in the file name is the event time; the files' own timestamps
-	# change when macOS processes or submits them.
+	# change when macOS processes or submits them. A .panic is always from an
+	# earlier boot (it is written at the next start), and kern.boottime moves
+	# with Deep Idle, so panics are listed by prev_panic instead.
 	local since; since=$(boot_time)
-	find "$REPORTS" -maxdepth 1 \( -name '*.panic' -o -name '*.gpuRestart' -o -name '*.shutdownStall' \) ! -name '.*' 2>/dev/null |
+	find "$REPORTS" -maxdepth 1 \( -name '*.gpuRestart' -o -name '*.shutdownStall' \) ! -name '.*' 2>/dev/null |
 	while read -r f; do
 		local b d t
 		b=$(basename "$f")
@@ -57,6 +59,19 @@ new_reports() {   # panic / GPU restart / shutdown stall reports since boot
 	done | sort | sed 's/^[^ ]*  /  /'
 }
 
+prev_panic() {   # a panic shortly before this boot: how the previous boot ended
+	local since; since=$(boot_time)
+	find "$REPORTS" -maxdepth 1 -name '*.panic' ! -name '.*' 2>/dev/null |
+	while read -r f; do
+		local b d t
+		b=$(basename "$f")
+		d=$(echo "$b" | grep -Eo '[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{6}' | head -1)
+		[ -n "$d" ] || continue
+		t=$(date -j -f '%Y-%m-%d-%H%M%S' "$d" +%s 2>/dev/null) || continue
+		[ "$t" -ge $((since - 3600)) ] && echo "$d  $b"
+	done | sort | tail -1 | sed 's/^[^ ]*  /  previous boot ended in a panic: /'
+}
+
 cmd_quick() {
 	hdr "quick"
 	{
@@ -65,7 +80,7 @@ cmd_quick() {
 	echo "last sleep/wake:"
 	pmset -g log | grep -E "Entering Sleep|Wake from|DarkWake from" | tail -3 | sed 's/^/  /'
 	echo "new reports this boot:"
-	r=$(new_reports); echo "${r:-  none}"
+	r=$(new_reports); echo "${r:-  none}"; prev_panic
 	} 2>&1 | out
 }
 
@@ -176,7 +191,7 @@ cmd_gpu() {
 	hdr "gpu since $since"
 	{
 	echo "reports this boot:"
-	r=$(new_reports); echo "${r:-  none}"
+	r=$(new_reports); echo "${r:-  none}"; prev_panic
 	echo "GPU stall / restart lines:"
 	log show --start "$since" --predicate 'eventMessage CONTAINS[c] "checkGPUProgress" OR eventMessage CONTAINS[c] "GPURestart" OR eventMessage CONTAINS[c] "GPU hang" OR eventMessage CONTAINS[c] "userspace watchdog"' 2>/dev/null |
 		grep -v '^Timestamp' | awk '{print "  " $1 " " $2 " " substr($0, index($0,$8))}' | cut -c1-200 | tail -20
