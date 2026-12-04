@@ -8,30 +8,30 @@ sleeps in **Deep Idle** (the S0 sleep built into XNU) with the Modern Standby
 
 [![build](https://github.com/labrouss/S0ixStandby/actions/workflows/build.yml/badge.svg)](https://github.com/labrouss/S0ixStandby/actions/workflows/build.yml)
 
-**Status: pre-release 0.5.18.** Generic: any Intel laptop with an ACPI LPS0
+**Status: pre-release 0.6.19.** Generic: any Intel laptop with an ACPI LPS0
 device (`PNP0D80`); **not AMD** (see [Platform support](#platform-support)). Built and released by GitHub Actions only. First test machine:
-HP EliteBook 840 G8 (Tiger Lake), macOS Tahoe 26.7.1, OpenCore 1.0.8.
+HP EliteBook 840 G8 (Tiger Lake), macOS Tahoe 26.7.3, OpenCore 1.0.8.
 **Testers with other laptops wanted**, see [Testing](#testing-wanted).
 
 ## What works
 
 | | Result on the test machine |
 |---|---|
-| Sleep | Deep Idle (`IOPMSystemSleepType` 7) from the Apple menu, the power button or idle sleep; session kept (lid: not yet tested) |
-| Power | **~0.3–0.5 W** asleep with real SLP_S0 (14.5 h overnight on battery: ~0.8 %/h; Linux s2idle on the same machine: 0.76 W); package C10 99 %; EC in standby (breathing power LED) |
-| Wake | Power button, RTC alarms; maintenance dark wakes go back to sleep (11.5 h night, 26 dark wakes, clean; 4 h with acceleration, 5 dark wakes, clean) |
+| Sleep | Deep Idle (`IOPMSystemSleepType` 7) from the Apple menu, the power button, closing the lid or idle sleep; session kept |
+| Power | **~0.25 W** asleep with SLP_S0 ~99 % and **S0i3.0 97 %** of it (`-s0ixishpm`): 19.3 h lid-closed on battery at **0.62 %/h** (0.6.15, WhateverXe 0.8.7 + #203 fix); package C10 99 %; EC in standby (breathing power LED). Linux s2idle on the same machine: 0.76 W |
+| Wake | Power button, RTC alarms, and **one keystroke** straight to a full wake with [DeepIdleInputWake](DeepIdleInputWake/README.md) 1.1; maintenance dark wakes go back to sleep (29.5 h on AC with 98 dark wakes, 19.3 h on battery with 20, all clean) |
 | **Graphics acceleration** *(0.4.0, 0.5.19)* | **WhateverXe acceleration survives sleep** (Tiger Lake Iris Xe, Metal after wake). The iGPU keeps its state in Deep Idle while Apple's driver restarts it as if it had been powered off. With a WhateverXe that keeps the retained state (WhateverXe #203) S0ixStandby leaves the GPU alone; with older builds it resets the GPU at wake. See [Recommended setup](#recommended-setup-tiger-lake--whateverxe) |
 | **Real S0ix (SLP_S0)** *(0.5.15)* | **SLP_S0 99.7 %** of a 4 min halt on battery (FINDINGS §14). Two things kept it at 0, both fixed by default now: AppleHPET leaves the stopped HPET's comparators equal to its counter (stalls the PMC before S0i2.0), and Apple16X50Serial keeps the AMT SOL function 00:16.3 in D0 (CSME doesn't power gate). Also confirmed on ADL-P (X1 Yoga Gen 7) and RPL-U (X1 Carbon Gen 11). **S0i3.0** (the deeper substate) on all three with the right opt-ins: TGL `-s0ixishpm`, ADL-P `-s0ixhdapm s0ixhdapg=0 -s0ixishpm`, RPL-U `-s0ixhdapm s0ixhdapg=0` (FINDINGS §15) |
-| Reports | Per sleep: SLP_S0 residency, C-states, the PCH blocks still powered (likely SLP_S0 blockers), GPU state |
+| Reports | Per sleep: SLP_S0 residency, S0i2.0 / S0i3.0 split, C-states, the PCH blocks still powered (likely SLP_S0 blockers), GPU and display (DMC / DC state) state, the Wi-Fi driver, and with `-s0ixpcidump` each PCIe link's ASPM / L1 substates and the PMC's LTRs at the halt. `macos/s0ix-test.sh` (quick, night, …) and `macos/sleep-loop.sh` run the usual checks |
 
 ## Known limitations
 
 | | |
 |---|---|
-| **Freeze at sleep (TGL framebuffer)** (`GFX0(): Some drivers failed to handle setPowerState`) | Apple's TGL framebuffer (WhateverXe) can hang on the **re-sleep after a long dark wake** (LED steady), also with S0ixStandby disabled ([FINDINGS §12](docs/FINDINGS.md)). Long means ~45 s: every dark wake on AC, and lid/EC dark wakes on battery. RTC dark wakes on battery last 0 s and have never hung. At 100 % on AC it gets much worse: the EC stops charging just short of full and macOS dark-wakes every ~4 min. **On AC use both** `-s0ixacnortc` and, if `s0ix-status.sh` shows `Battery full state = stuck`, [SSDT-BATFULL](docs/BATTERY-FULL.md): the hang became rare (about 1 in 13 AC sleeps), not gone. Not fixed by WhateverXe 0.8.3's `-wex-s0-csb-resync` on TGL. Reproducer (~20 min): lid closed on AC while charging with SSDT-LIDWAKE. Reported to WhateverXe |
+| **Freeze at sleep (TGL framebuffer)** (`GFX0(): Some drivers failed to handle setPowerState`) | **Not seen since the WhateverXe #203 fix** (see [Recommended setup](#recommended-setup-tiger-lake--whateverxe): 98 dark wakes in 29.5 h on AC, clean). Without it: Apple's TGL framebuffer (WhateverXe) can hang on the **re-sleep after a long dark wake** (LED steady), also with S0ixStandby disabled ([FINDINGS §12](docs/FINDINGS.md)). Long means ~45 s: every dark wake on AC, and lid/EC dark wakes on battery. RTC dark wakes on battery last 0 s and have never hung. At 100 % on AC it gets much worse: the EC stops charging just short of full and macOS dark-wakes every ~4 min. **On AC use both** `-s0ixacnortc` and, if `s0ix-status.sh` shows `Battery full state = stuck`, [SSDT-BATFULL](docs/BATTERY-FULL.md): the hang became rare (about 1 in 13 AC sleeps), not gone. Not fixed by WhateverXe 0.8.3's `-wex-s0-csb-resync` on TGL. Reproducer (~20 min): lid closed on AC while charging with SSDT-LIDWAKE. Reported to WhateverXe |
 | Silent deadlock at sleep (WhateverXe, TGL-H35 report) | Fixed on that machine by a local WhateverXe patch that loads Intel's DMC image (`tgl_dmc_ver2_12`) and re-uploads it at wake ([#3](https://github.com/labrouss/S0ixStandby/issues/3), [WhateverXe #157](https://github.com/b00t0x/WhateverXe/issues/157)). `s0ix-status.sh` shows which DMC image is loaded. Not known to be related to the `GFX0()` hang above |
 | External display across Deep Idle (WhateverXe, TGL) | With an HDMI display connected the panel stays dark after wake; the full modeset that would light it hangs the GPU (accelerator side, [WhateverXe #157](https://github.com/b00t0x/WhateverXe/issues/157), [#126](https://github.com/b00t0x/WhateverXe/issues/126)). **Unplug external displays before sleep**; plugging in after the wake works |
-| GPU stall while awake (WhateverXe 0.8.x, TGL) | On the 840 G8, `checkGPUProgress` / `GPURestartSkipped` stalls also happen **without any sleep** on WhateverXe 0.8.6 (stock and with the #203 fix): rings idle, completions behind, last context switch `WAIT_ON_SCANLINE`. Not related to S0ix or S0ixStandby (a WhateverXe runtime issue) |
+| GPU stall while awake (WhateverXe 0.8.x, TGL) | On the 840 G8, `checkGPUProgress` / `GPURestartSkipped` stalls also happen **without any sleep** on WhateverXe 0.8.6 and 0.8.7 (stock and with the #203 fix): rings idle, completions behind, last context switch `WAIT_ON_SCANLINE`, and in two 0.8.7 reports the driver's CSB read pointer stuck at 11 (the last slot) while the hardware had wrapped. The session doesn't recover. Not related to S0ix or S0ixStandby (a WhateverXe runtime issue, reported in #203). **Don't sleep on a hung GPU**: the sleep then times out on the IOGraphics gate and panics; `sleep-loop.sh` refuses to start after a GPU restart in the same boot |
 | GPU hangs with hardware video (WhateverXe, TGL) | YouTube/Photo Booth decode hangs the GPU every ~10 s (`GPURestartSignaled`, CCS ring). Removing `AppleIntelTGLGraphicsVADriver.bundle` stops it (software decode, Metal stays). Not related to S0ixStandby |
 | Lid wake (HP 840 G8) | Only the power button wakes: the lid is an EC event, the lid device has no `_PRW`, and macOS arms only wake GPEs that come from a `_PRW` (#7). [`acpi/SSDT-LIDWAKE`](acpi/SSDT-LIDWAKE.dsl) adds one and the lid then wakes the machine, but **don't use it on the 840 G8**: some lid/EC wakes become 45 s dark wakes (also on battery), and the re-sleep after one hangs `GFX0()` (on AC after 31 s with the lid closed; on battery overnight, when the lid was opened). `-s0ixecwake` alone doesn't help: its bit is cleared before the halt |
 | Rare dark display after wake | Seen twice, not reproducible with the same settings; please report with `macos/wake-report.sh` (use the issue form) |
@@ -49,7 +49,7 @@ a sleep/wake sequence diagram.
 | `acpi/SSDT-LIDWAKE` | Experimental, per machine: gives the lid device a `_PRW` on the EC's GPE so opening the lid wakes from Deep Idle. **Not for the HP 840 G8** (lid/EC dark wakes lead to the `GFX0()` hang, on AC and battery); for machines whose graphics driver survives dark-wake re-sleeps |
 | `acpi/SSDT-PBTN-PRW0` | Optional, firmware-specific: power-button wake through the EC's GPE for an ACPI control-method button (`PNP0C0C`) whose `_PRW` macOS doesn't arm for Deep Idle. Tested on the Dell Latitude 3420 (agostino64). See [Power-button wake](docs/PBTN-PRW0.md) for applicability, adaptation and testing |
 | `acpi/SSDT-BATFULL` | Optional, per machine: reports the battery as full when the EC stops charging just short of full on AC, which otherwise makes macOS dark-wake every ~5 min ([BATTERY-FULL](docs/BATTERY-FULL.md)). Needs a `_BST` → `XBST` rename (`tools/find-bst.py`) |
-| `DeepIdleInputWake.kext` | Optional Lilu companion plugin (agostino64, based on rodgod-rr's Dell G15 work): wake from Deep Idle with the internal **PS/2 keyboard** (VoodooPS2) or an **I2C-HID trackpad** (VoodooI2C), which signal through IOAPIC interrupts that macOS masks for the halt. Separate kext; S0ixStandby itself stays plain IOKit. See [DeepIdleInputWake](DeepIdleInputWake/README.md) |
+| `DeepIdleInputWake.kext` | Optional Lilu companion plugin (agostino64, based on rodgod-rr's Dell G15 work): wake from Deep Idle with the internal **PS/2 keyboard** (VoodooPS2) or an **I2C-HID trackpad** (VoodooI2C), which signal through IOAPIC interrupts that macOS masks for the halt; from 1.1 the first key or click wakes fully instead of to a dark wake (agostino64, #21). Separate kext; S0ixStandby itself stays plain IOKit. See [DeepIdleInputWake](DeepIdleInputWake/README.md) |
 | `S0ixStandby.kext` | Plain IOKit (no Lilu). Matches `PNP0D80`; calls the LPS0 `_DSM` (Intel / Microsoft / AMD) display-off + entry before the CPUs halt and exit + display-on after wake; resets an Intel Gen11/12 iGPU at wake if it kept its state; measures every sleep (SLP_S0 counter from ACPI LPIT, C-state MSRs, PCH power gating) |
 
 ## Install (USB-stick EFI first)
@@ -84,20 +84,21 @@ XCPM stops at core C6 in Deep Idle; with Ice Lake it reaches C10
 | Power button, fixed feature (`Power button = fixed feature`) | `PM1_EN.PWRBTN_EN` | nothing (HP 840 G8), or `-s0ixpwrbtnwake` if `PM1_EN during halt` shows it off |
 | Power button, control method (`PNP0C0C`) | a GPE from its `_PRW`, which macOS may not arm for S0 | [`SSDT-PBTN-PRW0`](docs/PBTN-PRW0.md), adapted to the machine (Dell Latitude 3420; #9 has the same `_PRW` on a 5540) |
 | Lid | usually an EC event | [`SSDT-LIDWAKE`](acpi/SSDT-LIDWAKE.dsl) or a `PRW0` on the lid device; not on the 840 G8 |
-| Keyboard (PS/2), trackpad (I2C-HID) | IOAPIC interrupts, masked by macOS for the halt | [`DeepIdleInputWake.kext`](DeepIdleInputWake/README.md) |
+| Keyboard (PS/2), trackpad (I2C-HID) | IOAPIC interrupts, masked by macOS for the halt | [`DeepIdleInputWake.kext`](DeepIdleInputWake/README.md); from 1.1 one key or click wakes **fully** (it reports a user wake, as a Mac's platform driver does). A trackpad in VoodooI2C polling mode can't wake |
 
 ### Recommended setup (Tiger Lake + WhateverXe)
 
-What the 840 G8 runs for its stable results (20/20 scripted sleep/wake
-cycles, 171 dark wakes overnight on AC, 3 h / 6 h / 14.5 h sleeps on battery
-with clean wakes):
+What the 840 G8 runs for its stable results (scripted sleep loops of 10–20
+rounds on battery and on AC, 98 dark wakes in 29.5 h on AC, 19.3 h on battery
+at 0.62 %/h, S0i3.0 97 %, clean wakes):
 
 | | |
 |---|---|
-| WhateverXe | a build with the retained-CSB fix from [WhateverXe #203](https://github.com/b00t0x/WhateverXe/issues/203) (until it is merged: the fix rebased on 0.8.6, e.g. branch `tgl-s0-csb-89ee0b8-stack` of `labrouss/WhateverXe`), boot-arg `-wex-tgl-s0-csb-resync` |
-| S0ixStandby | 0.5.19 or later, defaults (no `-s0ixnogpureset` needed) |
+| WhateverXe | a build with the retained-CSB fix from [WhateverXe #203](https://github.com/b00t0x/WhateverXe/issues/203) (until it is merged: branch `tgl-s0-csb-0.8.7` of `labrouss/WhateverXe`, the fix rebased on 0.8.7 with 91270's stack reductions, built by its CI; `tgl-s0-csb-89ee0b8-stack` for 0.8.6), boot-arg `-wex-tgl-s0-csb-resync` |
+| S0ixStandby | 0.6.x, defaults (no `-s0ixnogpureset` needed) plus `-s0ixishpm s0ixishdelay=240` (S0i3.0), `-s0ixhdapm s0ixhdapg=0`, `-s0ixwifipm` |
+| DeepIdleInputWake | optional, for keyboard wake (1.1.1 or later) |
 | Other boot-args | `-nodisplaysleepDC6` (WhateverXe); on AC `-s0ixacnortc` optional |
-| Check | `s0ix-status.sh`: `WhateverXe retained-GT hook (TGLS0SleepHookRouted): Yes`, after a wake `GPU reset = skipped: WhateverXe keeps the retained GT`, `S0ix (SLP_S0)` ~99 % |
+| Check | `s0ix-test.sh quick`: `WhateverXe retained-GT hook (TGLS0SleepHookRouted): Yes`, after a wake `GPU reset = skipped: WhateverXe keeps the retained GT`, `S0ix (SLP_S0)` ~99 %, `Last LPM substates` mostly S0i3.0, `ISH … suspend ack=2` |
 
 With a WhateverXe without the fix, keep the default GPU reset; that combination
 woke fine but could hang `GFX0()` at a later sleep entry. The runtime GPU stall
@@ -112,6 +113,8 @@ under *Known limitations* is a WhateverXe issue independent of sleep.
 | Intel Alder Lake-P with WhateverXe (report) | Lenovo ThinkBook 14+ 2022, i5-12500H, 8086:46A6 ([#4](https://github.com/labrouss/S0ixStandby/issues/4)): Deep Idle sleep and wake with Metal work using WhateverXe 0.8.3's `-wex-s0-csb-resync` (WhateverXe #117) and **without** `-s0ixgpureset`. Lid wake needed a `_PRW` for `LID0` on the EC GPE (see SSDT-LIDWAKE) |
 | Intel Raptor Lake-U, vPro (report) | Lenovo ThinkPad X1 Carbon Gen 11, i7-1365U, 8086:A7A1 ([#13](https://github.com/labrouss/S0ixStandby/issues/13)), WhateverXe: **real SLP_S0 98–99 %** with 0.5.16's defaults (HPET fix, AMT SOL 00:16.3 in D3hot) plus `-s0ixhdapm`, no SSDT or extra kext; without SOL in D3hot SLP_S0 stays 0. The serial port works after wake. **S0i3.0** for all of the SLP_S0 time with `-s0ixhdapm s0ixhdapg=0` (HDA only: this machine has no ISH, so no `-s0ixishpm`); sound works after wake |
 | Alder / Raptor Lake package stuck at PC2/PC3 | One known cause: the Intel `_DSM` fn 5 sets the Type-C IOM's DPOF bit, which on some ADL/RPL machines holds the package at PC2/PC3 until a reboot ([FINDINGS §13](docs/FINDINGS.md), #7). Try `s0ixfn=0x198` from a fresh boot, or rename the TCSS SSDT's `DPOF` field. Fixed it on a ThinkPad X1 Yoga Gen 7 (ADL-P), **not** on a ThinkPad E16 Gen 3 (RPL-H), where the PMC counters point to a PCH-side device active during the halt (FINDINGS §13.1). To see which side blocks on your machine, use the PMC telemetry diff in [TESTING.md](docs/TESTING.md#finding-what-blocks-pc10-pmc-telemetry-diff). Tiger Lake isn't affected |
+| Alder Lake-P, itlwm (report) | ASUS VivoBook K3402ZA, i5-12500H ([#19](https://github.com/labrouss/S0ixStandby/issues/19), williamleecn): PC10 99 % but SLP_S0 0 while **itlwm** (Ethernet build) was loaded, also with `-s0ixwifipm`: its sleep leaves the AX211 firmware running. Without itlwm: SLP_S0 99.9 %. Use AirportItlwm, or no Wi-Fi kext ([FINDINGS §16](docs/FINDINGS.md)). `Wi-Fi driver` in the status output names the driver |
+| Raptor Lake-P, WhateverXe display (report) | Dell Latitude 5540, 8086:A7A1 ([#9](https://github.com/labrouss/S0ixStandby/issues/9), Emobility1040): package held at **PC2** (SLP_S0 0) because the display power wells stay requested (`PWR_WELL_CTL2 0xfc0f`) and the DMC isn't started (SSP base / HTP 0) through the halt; i915 on the same machine drops the wells to `0x3` and runs the DMC (DC6). A display-driver matter: [WhateverXe #286](https://github.com/b00t0x/WhateverXe/issues/286). `Display power at sleep` / `Display DMC` in the status output show it |
 | Intel Ice Lake / Alder Lake / Raptor Lake iGPU | sleep path generic; the iGPU reset stays off unless `-s0ixgpureset` (untested there, e.g. with NootedGreen) |
 | **AMD** | **not supported.** XNU's Deep Idle halt (`pmCPUHalt(PM_HALT_SLEEP)`, xnu `osfmk/i386/pmCPU.c`) needs a CPU power-management halt handler (Intel XCPM / AppleIntelCPUPowerManagement); without one it stops the CPU with interrupts off and it never wakes, with or without the `_DSM` calls. Don't install SSDT-DEEPIDLE on AMD. From 0.5.0 the kext detects AMD and stays out of the sleep path |
 
@@ -136,7 +139,7 @@ under *Known limitations* is a WhateverXe issue independent of sleep.
 | `-s0ixnohpetfix` | don't touch the HPET. By default (0.5.15) S0ixStandby clears HPET comparators that equal the stopped HPET counter: AppleHPET leaves them all at 0, and that standing match keeps the PMC from entering S0i2.0, so **SLP_S0 stays 0 at PC10 99 %** ([#11](https://github.com/labrouss/S0ixStandby/pull/11), brandonedley; FINDINGS §14). With this boot-arg the HPET is only read: `HPET comparator fix` shows whether the match is there |
 | `-s0ixhdapm` | experimental: during Deep Idle, set the Intel HDA (00:1f.3) clock-gating bits in PCI `CGCTL` (0x48), which AppleHDAController leaves at 0, and restore them at wake. Saved ~0.4–0.6 W of sleep power on the X1 Yoga Gen 7 with audio working ([#10](https://github.com/labrouss/S0ixStandby/pull/10), brandonedley). `s0ixhdacg=0xNNNNNNNN` sets the mask (default `0x00FB09FF`, Linux's value, since 0.5.18; bits 22–23 are needed for S0i3.0); `s0ixhdapg=0xNN` sets PGCTL for the halt (e.g. `0` for HDA power gating, S0i3.0 tests) |
 | `-s0ixecwake` | experimental: keep the embedded controller's GPE armed during Deep Idle, so EC events can wake the machine: on many laptops (HP 840 G8 included) **opening the lid** is an EC event (`_Qxx` → `Notify(LID)`), and the lid device has no `_PRW`, so macOS leaves that GPE off and only the power button wakes. Other EC events (battery, AC, thermal) may then cause extra dark wakes: check `EC wakes` and `Last wake source` in `s0ix-status.sh`. `s0ixecgpe=0xNN` sets the EC's GPE number if it isn't found (HP 840 G8: `0x6e`). **HP 840 G8: no lid wake with it** (the lid's EC event is latched during standby but only delivered once the power button wakes the machine); kept for other laptops |
-| `s0ixtrace=0xNN` | diagnostic: write a stage code to battery-backed CMOS byte `0xNN` at each sleep/wake step, so after a hang and forced power-off the next boot reports the last step reached (`Sleep trace` in `s0ix-status.sh`). Extended CMOS bank (`0x80`–`0xFF`) only, and only a byte that reads `0x00` (`CMOS bytes reading 0x00` lists them); writing a standard-bank byte caused a BIOS checksum error on the 840 G8. `s0ixtraceset=0xVV` restores a byte. [SLEEP-TRACE](docs/SLEEP-TRACE.md) |
+| `s0ixtrace=0xNN` | diagnostic: write a stage code to battery-backed CMOS byte `0xNN` at each sleep/wake step, so after a hang and forced power-off the next boot reports the last step reached (`Sleep trace` in `s0ix-status.sh`). Extended CMOS bank (`0x80`–`0xFF`) only, and only a byte that reads `0x00` (`CMOS bytes reading 0x00` lists them); writing a standard-bank byte caused a BIOS checksum error on the 840 G8 (`-s0ixtraceforce` allows it anyway; don't). `s0ixtraceset=0xVV` restores a byte. [SLEEP-TRACE](docs/SLEEP-TRACE.md) |
 | `-s0ixacnortc` | experimental: **while on AC**, Deep Idle can't be woken by the RTC alarm (no maintenance dark wakes; **recommended on AC** on the 840 G8: avoids the dark-wake re-sleeps that can hang the TGL framebuffer, FINDINGS §12). Power button and lid still wake; timed wakes (`pmset schedule`, `relative wake`) don't fire while plugged in |
 | `-s0ixrefclk` | experimental: at a Deep Idle sleep, with the display core already down (DC9), set the PCH display reference clock workaround i915 applies on suspend (`SOUTH_CHICKEN1` bit 7); cleared at wake |
 | `-s0ixgpuprobe` | debugging: also probe an idle iGPU and keep the last result in NVRAM (`nvram s0ix-gpu-last`) |
@@ -154,7 +157,10 @@ on macOS, and long sleeps. (AMD cannot work, see [Platform support](#platform-su
 1. Install as above, sleep for 30+ minutes, wake.
 2. `sudo bash macos/wake-report.sh`: one report per sleep/wake (panics,
    power log, NVRAM, what the kext measured); identifiers are redacted.
-   `sudo bash macos/sleep-power-test.sh` measures watts on battery.
+   `sudo bash macos/s0ix-test.sh quick` shows the last sleep at a glance,
+   `… night` the last long sleep's length and battery drain;
+   `sudo bash macos/sleep-loop.sh 60 10 60` runs 10 timed sleeps and logs
+   each one; `sudo bash macos/sleep-power-test.sh` measures watts on battery.
 3. Open an issue with the report, the laptop model, CPU and macOS version.
    [docs/TESTING.md](docs/TESTING.md) has the checklist (what to note before
    sleep and on wake).
@@ -199,7 +205,7 @@ make DEBUG=1  # build/Debug/S0ixStandby.kext
 | File | Contents |
 |---|---|
 | [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md) | **Start here:** what the SSDT and the kext do, sleep/wake sequence, reports, boot-args |
-| [docs/FINDINGS.md](docs/FINDINGS.md) | Everything measured so far (S3 failure, Linux S0ix, Deep Idle, blockers, the WhateverXe wake fix §9) |
+| [docs/FINDINGS.md](docs/FINDINGS.md) | Everything measured so far (S3 failure, Linux S0ix, Deep Idle, blockers, the WhateverXe wake fix §9, real SLP_S0 §14, S0i3.0 §15, itlwm and CNVi §16) |
 | [docs/TESTING.md](docs/TESTING.md) | Test procedures, wake failure protocol, results log |
 | [docs/DESIGN.md](docs/DESIGN.md) | Architecture, hook point, the meter, open questions |
 | [docs/PLAN.md](docs/PLAN.md) | Phases with go/no-go criteria |
@@ -210,12 +216,15 @@ make DEBUG=1  # build/Debug/S0ixStandby.kext
 | `macos/` | `s0ix-status.sh`, `wake-report.sh`, `lpm-status.sh`, `sleep-power-test.sh`, `check-deepidle.sh`, `pmc-dump.sh`, `pmc-sleep-diff.sh` (PMC counters across one sleep), `sleep-loop.sh` (repeated RTC sleeps with a log per round), `s0ix-test.sh` (the usual checks: quick, sleep, batt, night, pci, gpu, stall, wifi) |
 | `linux/` | `s2idle-test.sh`, `capture-baseline.sh` (reference measurements under Linux) |
 | `S0ixStandby/` | Kext source |
+| `DeepIdleInputWake/` | Optional Lilu plugin for keyboard / trackpad wake (own README) |
+| `acpi/` | `SSDT-DEEPIDLE`, and the optional `SSDT-LIDWAKE`, `SSDT-PBTN-PRW0` ([PBTN-PRW0](docs/PBTN-PRW0.md)), `SSDT-BATFULL` ([BATTERY-FULL](docs/BATTERY-FULL.md)) |
 | `tools/` | `privacy-scan.sh` (CI), `redact.sh` (used by the capture scripts), `find-bst.py` (OpenCore `_BST` rename for SSDT-BATFULL), `pmtel.c` (IOReport counter reader, used by `pmc-sleep-diff.sh`) |
 
 ## Related
 
 - [WhateverXe](https://github.com/b00t0x/WhateverXe): Intel Xe graphics for
-  macOS (acceleration across sleep needs S0ixStandby 0.4.0+ for now).
+  macOS (acceleration across sleep: the retained-CSB fix in
+  [#203](https://github.com/b00t0x/WhateverXe/issues/203), or S0ixStandby's GPU reset with older builds).
 - Reference implementations: Linux `drivers/acpi/x86/s2idle.c`,
   `drivers/platform/x86/intel/pmc/`, `drivers/gpu/drm/i915/gt/intel_reset.c`.
 

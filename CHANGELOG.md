@@ -2,6 +2,12 @@
 
 ## 0.6.19 (unreleased)
 
+- README brought up to date with 0.5.19–0.6.19: status, power (S0i3.0 97 %,
+  0.62 %/h over 19.3 h), keyboard full wake, recommended setup on the 0.8.7
+  #203 branch with the S0i3.0 flags, the awake GPU stall (CSB read pointer
+  at 11) and "don't sleep on a hung GPU", platform reports #19 (itlwm) and
+  #9 (RPL display wells / DMC, WhateverXe #286), test scripts, documents.
+
 - `sleep-loop.sh`: refuses to start when a GPU restart report exists for this
   boot (a sleep on a hung GPU timed out on the IOGraphics gate and panicked);
   `FORCE=1` overrides. Notes when the ISH is not up yet (first rounds then
