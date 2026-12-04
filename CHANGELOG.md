@@ -1,6 +1,20 @@
 # Changelog
 
-## 0.6.17 (unreleased)
+## 0.6.18 (unreleased)
+
+- `-s0ixlans0ix` (#14): on the I219-V the PHY stopped answering right after
+  the K1 writes (PM_CTRL, CGFREG); the SMB_CTRL write failed and so did the
+  rollback (its first page select, MDIC `0x543f6040`), so the K1 changes
+  stayed and the package stayed at PC8 although the entry was "skipped".
+  Now all four PHY registers are read before anything is written, a failed
+  write puts back the values read (newest first, three tries 10 ms apart)
+  and the note says `PHY rolled back` or `PHY rollback FAILED`; the exit
+  also writes back the driver's own values instead of Linux's fixed ones.
+- `-s0ixlansmbfirst` (experiment, with `-s0ixlans0ix`): force SMBus (PHY,
+  then MAC) before the K1 writes, to test whether the order is what loses
+  the PHY.
+
+## 0.6.17 (2026-12-03)
 
 - `-s0ixlans0ix` (#14): when the PHY steps fail, the I219 S0ix entry is now
   skipped as a whole (and nothing is undone at wake). The MAC part alone

@@ -301,13 +301,15 @@ private:
 		uint8_t i219Gen;            // 0 none, 1 CNP..TGP (driver flow), 2 ADP+ (ME flow if FW valid)
 		uint64_t mapLen;
 		bool s0ixDone, s0ixMe, s0ixPhyOk, s0ixSkipped;
-		char s0ixDiag[176];         // why the PHY part failed (#14)
+		char s0ixDiag[208];
+		uint16_t s0ixPhyOrig[4];    // PM_CTRL, CGFREG, SMB_CTRL, DFT_CTRL before the entry         // why the PHY part failed (#14)
 		const char *s0ixNote, *s0ixExitNote;
 	};
 	LanDev lan[kMaxLan] {};
 	uint32_t lanCount {0};
 	bool lanPM {false}, lanSearched {false}, lanSleepValid {false};
 	bool lanS0ix {false};     // -s0ixlans0ix
+	bool lanSmbFirst {false}; // -s0ixlansmbfirst: force SMBus before the K1 writes
 	bool i219Eligible(const LanDev &l) const;
 	const char *i219Entry(LanDev &l);
 	const char *i219Exit(LanDev &l);

@@ -43,6 +43,7 @@
 //              -s0ixlanpm  every PCI Ethernet function for the Deep Idle halt:
 //                          D3hot if left in D0, bus mastering off, Intel
 //                          CTRL_EXT.DRV_LOAD cleared; restored at wake (#14)
+//              -s0ixlansmbfirst  with -s0ixlans0ix: force SMBus before the K1 writes
 //              -s0ixlans0ix  -s0ixlanpm plus the e1000e S0ix entry/exit flow for
 //                          the PCH I219 (S0ixPci.cpp, #14)
 //              -s0ixpcidump  read-only PCIe link PM and PMC LTR report (S0ixPci.cpp)
@@ -364,6 +365,7 @@ bool S0ixStandby::start(IOService *provider)
 	ishPM = bootArg("-s0ixishpm");
 	solPM = !bootArg("-s0ixnosold3");   // on by default since 0.5.15
 	lanS0ix = bootArg("-s0ixlans0ix");
+	lanSmbFirst = bootArg("-s0ixlansmbfirst");
 	lanPM = bootArg("-s0ixlanpm") || lanS0ix;
 	pciDump = bootArg("-s0ixpcidump");
 	l12Enabled = bootArg("-s0ixl12");
