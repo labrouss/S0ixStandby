@@ -36,7 +36,7 @@ HP EliteBook 840 G8 (Tiger Lake), macOS Tahoe 26.7.3, OpenCore 1.0.8.
 | Lid wake (HP 840 G8) | Only the power button wakes: the lid is an EC event, the lid device has no `_PRW`, and macOS arms only wake GPEs that come from a `_PRW` (#7). [`acpi/SSDT-LIDWAKE`](acpi/SSDT-LIDWAKE.dsl) adds one and the lid then wakes the machine, but **don't use it on the 840 G8**: some lid/EC wakes become 45 s dark wakes (also on battery), and the re-sleep after one hangs `GFX0()` (on AC after 31 s with the lid closed; on battery overnight, when the lid was opened). `-s0ixecwake` alone doesn't help: its bit is cleared before the halt |
 | Rare dark display after wake | Seen twice, not reproducible with the same settings; please report with `macos/wake-report.sh` (use the issue form) |
 | Wi-Fi after wake | AirportItlwm reconnects after every wake (it stops the firmware for sleep) |
-| Wi-Fi driver and SLP_S0 | **AirportItlwm**: CNVi may show in the halt list without blocking SLP_S0. **itlwm** (the Ethernet build) doesn't stop the NIC for sleep; on Alder Lake-P its live firmware kept SLP_S0 at 0 until itlwm was removed (#19, [FINDINGS §16](docs/FINDINGS.md#16-itlwm-vs-airportitlwm-cnvi-firmware-and-slp_s0-on-alder-lake-p-2026-12-02-19)). `Wi-Fi driver` in the status output names the driver. |
+| Wi-Fi driver and SLP_S0 | **AirportItlwm**: CNVi may show in the halt list without blocking SLP_S0. **itlwm** (the Ethernet build) doesn't stop the NIC for sleep; on Alder Lake-P its live firmware kept SLP_S0 at 0 until itlwm was removed (#19, [FINDINGS §16](docs/FINDINGS.md#16-itlwm-vs-airportitlwm-cnvi-firmware-and-slp_s0-on-alder-lake-p-2026-12-02-19)). `Wi-Fi driver` in the status output names the driver. On Tahoe, the HP runs the AirportItlwm build from [laobamac/itlwm](https://github.com/laobamac/itlwm/releases) (a Tahoe-only fork, pre-release) |
 
 ## How it works
 
@@ -85,7 +85,9 @@ always the right one: what counts is the idle-state table.
 |---|---|---|
 | Tiger Lake | **Ice Lake** `0x706E5` (`Cpuid1Data` `E5060700 00000000 00000000 00000000`) | core CC7 99 %, package C10 99 % (HP 840 G8) |
 | Tiger Lake | Coffee Lake `0x906EA` | core stops at **C6** (CC7 0 %), package never below PC6 (FINDINGS §5) |
-| Alder / Raptor Lake | not settled yet | please report your spoof with a `s0ix-status.sh` output ([#9](https://github.com/labrouss/S0ixStandby/issues/9)) |
+| Raptor Lake-U | **Ice Lake** `0x706E5` (Dell Latitude 5540, i5-1335U: `Cpuid1Data` `E5060700 00008000 00000000 00000000`, mask `FFFFFFFF 0000FF00 00000000 00000000`) | core CC7 99 %, package **PC10 99 %** ([#9](https://github.com/labrouss/S0ixStandby/issues/9)) |
+| Raptor Lake-U | Comet Lake `0xA0655` | core stops at **C6** (CC7 0 %), package **PC2 99 %** (same machine) |
+| Alder Lake, other Raptor Lake | not settled yet; Ice Lake is the first to try | please report your spoof with a `s0ix-status.sh` output |
 
 Check after one sleep: `s0ix-status.sh` → `Halt window on the boot CPU` must
 show **CC7** (not only CC6) for the boot core, and it prints a note when the

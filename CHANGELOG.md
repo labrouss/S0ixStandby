@@ -1,6 +1,14 @@
 # Changelog
 
-## 0.6.19 (unreleased)
+## 0.6.20 (unreleased)
+
+- README, CPUID spoof table: Raptor Lake-U (Dell Latitude 5540) with the
+  Ice Lake spoof reaches CC7 99 % / PC10 99 %; with Comet Lake it stayed at
+  CC6 / PC2 (#9, Emobility1040).
+- README, Wi-Fi driver row: the AirportItlwm build used on Tahoe
+  (laobamac/itlwm fork).
+
+## 0.6.19 (2026-12-04)
 
 - README: new "CPUID spoof and Deep Idle" section (the spoof's idle-state
   table decides how deep the core goes; TGL → Ice Lake verified, Coffee Lake
