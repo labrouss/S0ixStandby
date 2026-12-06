@@ -340,6 +340,7 @@ enum : uint32_t {
 	kE1kRdfh = 0x02410, kE1kRdft = 0x02418, kE1kRdfhs = 0x02420, kE1kRdfts = 0x02428, kE1kRdfpc = 0x02430,
 };
 static const uint32_t kE1kFwValid = 0x8000, kE1kStartDpg = 1, kE1kExitDpg = 2, kE1kDpgExitDone = 1;
+static const uint32_t kE1kH2meUlp = 0x800, kE1kH2meEnforce = 0x1000, kE1kFwsmUlpDone = 0x400;
 static const uint32_t kE1kSwflag = 0x20, kE1kGatePhyCfg = 0x80;
 static const uint32_t kE1kForceSmbus = 0x800, kE1kDmaDynClk = 0x80000;
 static const uint32_t kMdicRdy = 0x10000000, kMdicErr = 0x40000000, kMdicWr = 0x04000000, kMdicRd = 0x08000000;
@@ -428,9 +429,27 @@ const char *S0ixStandby::i219Entry(LanDev &l)
 	l.s0ixSkipped = false;
 	l.s0ixMe = l.i219Gen == 2 && (e1kR(m, kE1kFwsm) & kE1kFwValid);
 	const char *note = "S0ix entry done";
+	l.ulpReq = false;
 	if (l.s0ixMe) {
+		// -s0ixlanulp (#9): Linux __e1000_shutdown() -> e1000_enable_ulp_lpt_lp()
+		// runs before the S0ix entry flow; with valid ME firmware it is only the
+		// H2ME request (ULP + enforce settings), the ME configures the PHY.
+		if (lanUlp) { e1kSet(m, kE1kH2me, kE1kH2meUlp | kE1kH2meEnforce, 0); l.ulpReq = true; }
 		e1kSet(m, kE1kH2me, kE1kStartDpg, kE1kExitDpg);
 		note = "S0ix entry done (ME)";
+		if (l.ulpReq) {
+			// Linux doesn't wait here; poll up to 200 ms only to report it.
+			uint32_t i = 0;
+			while (!(e1kR(m, kE1kFwsm) & kE1kFwsmUlpDone) && i < 20) { IODelay(10000); i++; }
+			const uint32_t fwsm = e1kR(m, kE1kFwsm);
+			if (fwsm & kE1kFwsmUlpDone)
+				snprintf(l.s0ixDiag, sizeof(l.s0ixDiag), "S0ix entry done (ME, ULP configured after %u ms; FWSM 0x%08x, H2ME 0x%08x)",
+				         i * 10, fwsm, e1kR(m, kE1kH2me));
+			else
+				snprintf(l.s0ixDiag, sizeof(l.s0ixDiag), "S0ix entry done (ME, ULP requested, ULP_CFG_DONE not set in 200 ms; FWSM 0x%08x, H2ME 0x%08x)",
+				         fwsm, e1kR(m, kE1kH2me));
+			note = l.s0ixDiag;
+		}
 	} else {
 		enum { kPm, kCgf, kSmb, kDft, kRegs };
 		static const uint16_t *const kReg[kRegs] = { kPhyPmCtrl, kPhyCgf, kPhySmb, kPhyDft };
@@ -492,6 +511,7 @@ const char *S0ixStandby::i219Entry(LanDev &l)
 			l.s0ixSkipped = true;
 			return l.s0ixDiag;
 		}
+		if (lanUlp) note = "S0ix entry done (ULP not applied: only the ME path is implemented)";
 		e1kSet(m, kE1kExtcnf, kE1kGatePhyCfg, 0);
 		e1kSet(m, kE1kDpgfr, 1u << 2, 0);
 		e1kSet(m, kE1kCtrlExt, kE1kDmaDynClk, 0);
@@ -522,6 +542,21 @@ const char *S0ixStandby::i219Exit(LanDev &l)
 		uint32_t i = 0;
 		while (!(e1kR(m, kE1kExfwsm) & kE1kDpgExitDone) && i++ < 50) IODelay(10000);
 		note = (e1kR(m, kE1kExfwsm) & kE1kDpgExitDone) ? "S0ix exit done (ME)" : "S0ix exit: ME DPG exit not confirmed in 500 ms";
+		if (l.ulpReq) {
+			// e1000_disable_ulp_lpt_lp(force): no driver here re-inits the PHY, so
+			// ask the ME to undo ULP and wait for ULP_CFG_DONE to clear (Linux
+			// allows 2.5 s, 1 s here). Enforce is dropped only once it cleared.
+			e1kSet(m, kE1kH2me, kE1kH2meEnforce, kE1kH2meUlp);
+			uint32_t j = 0;
+			while ((e1kR(m, kE1kFwsm) & kE1kFwsmUlpDone) && j < 100) { IODelay(10000); j++; }
+			const uint32_t fwsm = e1kR(m, kE1kFwsm);
+			const bool clr = !(fwsm & kE1kFwsmUlpDone);
+			if (clr) e1kSet(m, kE1kH2me, 0, kE1kH2meEnforce);
+			l.ulpReq = false;
+			if (clr) snprintf(l.s0ixExitDiag, sizeof(l.s0ixExitDiag), "%s, ULP cleared after %u ms", note, j * 10);
+			else snprintf(l.s0ixExitDiag, sizeof(l.s0ixExitDiag), "%s, ULP_CFG_DONE still set after 1 s (FWSM 0x%08x)", note, fwsm);
+			note = l.s0ixExitDiag;
+		}
 	} else {
 		e1kSet(m, kE1kDpgfr, 0, 1u << 2);
 		e1kW(m, kE1kCtrlExt, e1kR(m, kE1kCtrlExt) & 0xFFF7FFFFu);

@@ -44,6 +44,7 @@
 //                          D3hot if left in D0, bus mastering off, Intel
 //                          CTRL_EXT.DRV_LOAD cleared; restored at wake (#14)
 //              -s0ixlansmbfirst  with -s0ixlans0ix: force SMBus before the K1 writes
+//              -s0ixlanulp       with -s0ixlans0ix: PHY ULP over the ME (ADP+ I219, ME valid)
 //              -s0ixlans0ix  -s0ixlanpm plus the e1000e S0ix entry/exit flow for
 //                          the PCH I219 (S0ixPci.cpp, #14)
 //              -s0ixpcidump  read-only PCIe link PM and PMC LTR report (S0ixPci.cpp)
@@ -367,6 +368,7 @@ bool S0ixStandby::start(IOService *provider)
 	solPM = !bootArg("-s0ixnosold3");   // on by default since 0.5.15
 	lanS0ix = bootArg("-s0ixlans0ix");
 	lanSmbFirst = bootArg("-s0ixlansmbfirst");
+	lanUlp = bootArg("-s0ixlanulp");
 	lanPM = bootArg("-s0ixlanpm") || lanS0ix;
 	pciDump = bootArg("-s0ixpcidump");
 	l12Enabled = bootArg("-s0ixl12");
@@ -1625,7 +1627,7 @@ void S0ixStandby::lanSleep()
 		LanDev &l = lan[k];
 		l.d3Set = l.d3Done = l.bmeCleared = l.drvCleared = l.restored = false;
 		l.mseSleep = l.mseWake = false;
-		l.s0ixDone = l.s0ixMe = l.s0ixPhyOk = l.s0ixSkipped = false;
+		l.s0ixDone = l.s0ixMe = l.s0ixPhyOk = l.s0ixSkipped = l.ulpReq = false;
 		l.s0ixNote = l.s0ixExitNote = nullptr;
 		l.note = "";
 		l.pmSleep = l.dev->configRead16(l.pmCap + 4);

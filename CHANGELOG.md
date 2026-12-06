@@ -1,6 +1,19 @@
 # Changelog
 
-## 0.6.23 (unreleased)
+## 0.6.24 (unreleased)
+
+- New `-s0ixlanulp` (experimental, with `-s0ixlans0ix`; #9, Emobility1040):
+  PHY ULP (ultra low power) for an ADP-or-newer I219 with valid ME firmware,
+  as Linux `e1000_enable_ulp_lpt_lp()` does before the S0ix entry flow: at
+  sleep `H2ME` ULP + enforce settings, then the DPG request; at wake, after
+  the DPG exit, ULP cleared with enforce and `FWSM.ULP_CFG_DONE` waited for
+  (up to 1 s) as in `e1000_disable_ulp_lpt_lp(force)`. Only the ME path; the
+  driver (PHY over MDIC) path is not implemented and is reported as such.
+  `LAN PCI power state` shows whether the ME confirmed ULP and how long the
+  exit took. On a Latitude 5540 (RPL-U, I219-LM 0dc5) `GBE_PG` was the last
+  S0i2.0 requirement missing besides one unnamed clock bit.
+
+## 0.6.23 (2026-12-06)
 
 - New `macos/wex-csb-failure.sh`: after a natural GPU hang on WhateverXe
   (TGL, `tgl-s0-csb` builds), before reboot, reports whether
