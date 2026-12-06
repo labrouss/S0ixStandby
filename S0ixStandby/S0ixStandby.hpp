@@ -103,12 +103,14 @@ private:
 	// in D3hot (nothing uses them).
 	enum { kMaxD3 = 16 };
 	bool d3Unbound {false};
+	bool rtsxPM {false};
 	IOLock *d3Lock {nullptr};
 	IOPCIDevice *d3Dev[kMaxD3] {};
 	UInt8 d3Cap[kMaxD3] {};
 	uint32_t d3Count {0};
 	IOTimerEventSource *scanTimer {nullptr};
 	void scanUnbound();
+	void rtsxPowerDown(IOPCIDevice *dev);
 
 	// SLP_S0 blocker report: PCH IP power-gating status read at the Deep Idle
 	// halt; IPs still powered (except always-on infrastructure) are reported

@@ -153,6 +153,7 @@ On the HP EliteBook 840 G8 everything up to the fourth row works (0.4.0:
 | `-s0ixnodsm` | measure only, never call `_DSM` |
 | `s0ixfn=<mask>` | only call the listed `_DSM` functions (debugging) |
 | `-s0ixd3` | keep driverless PCI devices in D3hot |
+| `-s0ixrtsxpm` | with `-s0ixd3`: before a driverless Realtek RTS522A (`10ec:522a`) card reader goes to D3hot, run Linux's `rts522a_force_power_down` over its BAR0 `HAIMR` register window (memory space only, no bus mastering), so its root port can power-gate (#23). `RTS522A PM` |
 | `-s0ixdbg` | verbose log |
 | `-s0ixpmcdump` | snapshot the PMC register page at boot and at each halt |
 | `-s0ixnocst` | don't read CPU C-state MSRs |

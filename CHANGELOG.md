@@ -1,6 +1,18 @@
 # Changelog
 
-## 0.6.20 (unreleased)
+## 0.6.21 (unreleased)
+
+- New `-s0ixrtsxpm` (experimental, with `-s0ixd3`; #23, coolchenK): for a
+  driverless Realtek RTS522A card reader (`10ec:522a`), Linux's
+  `rts522a_force_power_down` over BAR0 `HAIMR` (clock PM, no forced CLKREQ,
+  D3 delink mode, wake PME off, all power down) before it goes to D3hot,
+  at boot and after each wake. D3hot alone left its root port (`SPA`)
+  powered and SLP_S0 at 0 at PC10 99 % on an LG gram Style 16 (RPL-P);
+  with it SLP_S0 ~100 %, S0i3.0 97.7 %. `RTS522A PM` shows the registers
+  before and after. Applied with memory space only (no bus mastering) for
+  the register access.
+
+## 0.6.20 (2026-12-06)
 
 - README, CPUID spoof table: Raptor Lake-U (Dell Latitude 5540) with the
   Ice Lake spoof reaches CC7 99 % / PC10 99 %; with Comet Lake it stayed at

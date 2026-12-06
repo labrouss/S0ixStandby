@@ -351,6 +351,7 @@ bool S0ixStandby::start(IOService *provider)
 	gDebug = bootArg("-s0ixdbg");
 	pmcDump = bootArg("-s0ixpmcdump");
 	d3Unbound = bootArg("-s0ixd3");
+	rtsxPM = bootArg("-s0ixrtsxpm");
 	dsmEnabled = !bootArg("-s0ixnodsm");
 	// GPU reset at Deep Idle wake: on by default (Gen11/Gen12 iGPU only,
 	// decided in setupGPU); -s0ixnogpureset turns it off. -s0ixgpuprobe adds
@@ -953,6 +954,81 @@ void S0ixStandby::scanTimerFired(OSObject *owner, IOTimerEventSource *)
 		self->scanUnbound();
 }
 
+// Realtek RTS522A (10ec:522a) chip-level power-down before PCI D3hot.
+// Putting an unbound RTS522A in D3hot alone leaves internal PHY/clock domains
+// active and keeps its PCIe root port (e.g. PMC SPA) from gating, holding
+// SLP_S0 at 0 even at PC10 99%. Sequence matches Linux rts522a_force_power_down
+// (drivers/misc/cardreader/rts5227.c) via the BAR0 HAIMR register (0x10).
+void S0ixStandby::rtsxPowerDown(IOPCIDevice *dev)
+{
+	if (!rtsxPM || !dev || dev->getClient()) return;
+	uint32_t id = dev->configRead32(kIOPCIConfigVendorID);
+	if ((id & 0xFFFFu) != 0x10ECu || (id >> 16) != 0x522Au) return;
+	UInt8 pmCap = 0;
+	if (!dev->findPCICapability(kIOPCIPowerManagementCapability, &pmCap) || !pmCap) return;
+	uint16_t pm = dev->configRead16(pmCap + 4);
+	if (pm == 0xFFFFu) return;
+	if ((pm & 3u) != 0) {
+		dev->configWrite16(pmCap + 4, (uint16_t)(pm & ~3u));
+		IOSleep(10);
+	}
+	// Memory space + INTx disable only: HAIMR is plain MMIO, and nothing
+	// should give a driverless device bus mastering (DMA).
+	uint16_t cmd = dev->configRead16(kIOPCIConfigCommand);
+	if ((cmd & 0x0402u) != 0x0402u) {
+		dev->configWrite16(kIOPCIConfigCommand, (uint16_t)(cmd | 0x0402u));
+		IOSleep(2);
+	}
+	IOMemoryMap *map = dev->mapDeviceMemoryWithIndex(0);
+	if (!map || !map->getVirtualAddress() || map->getLength() < 0x100) {
+		OSSafeReleaseNULL(map);
+		setProperty("RTS522A PM", "failed to map BAR0");
+		return;
+	}
+	volatile uint32_t *haimr = reinterpret_cast<volatile uint32_t *>(map->getVirtualAddress() + 0x10);
+	auto rdReg = [&](uint16_t addr, uint8_t &out) -> bool {
+		*haimr = 0x80000000u | ((uint32_t)(addr & 0x3FFFu) << 16);
+		for (int i = 0; i < 2000; i++) {
+			uint32_t v = *haimr;
+			if ((v & 0x80000000u) == 0) { out = (uint8_t)(v & 0xFFu); return true; }
+			IODelay(5);
+		}
+		return false;
+	};
+	auto wrReg = [&](uint16_t addr, uint8_t mask, uint8_t data) -> bool {
+		*haimr = 0xC0000000u | ((uint32_t)(addr & 0x3FFFu) << 16) | ((uint32_t)mask << 8) | data;
+		for (int i = 0; i < 2000; i++) {
+			uint32_t v = *haimr;
+			if ((v & 0x80000000u) == 0) return true;
+			IODelay(5);
+		}
+		return false;
+	};
+	uint8_t clkB = 0xFF, petxB = 0xFF, pm3B = 0xFF, pmeB = 0xFF, fpdB = 0xFF;
+	bool r0 = rdReg(0xFE58, clkB) && rdReg(0xFF03, petxB) && rdReg(0xFF7E, pm3B) && rdReg(0xFF78, pmeB) && rdReg(0xFC00, fpdB);
+	bool ok = true;
+	ok &= wrReg(0xFE58, 0x01, 0x01);  // PM_CLK_FORCE_CTL |= CLK_PM_EN
+	ok &= wrReg(0xFF01, 0xFF, 0x00);  // AUTOLOAD_CFG_BASE + 1 = 0
+	ok &= wrReg(0xFF02, 0xFF, 0x00);  // AUTOLOAD_CFG_BASE + 2 = 0
+	ok &= wrReg(0xFF03, 0x81, 0x00);  // PETXCFG: FORCE_CLKREQ_HIGH=0 (b7), RELINK_TIME=0 (b0)
+	ok &= wrReg(0xFF7C, 0x80, 0x00);  // RTS522A_AUTOLOAD_CFG1: CD_RESUME_EN=0
+	ok &= wrReg(0xFF7E, 0x11, 0x10);  // RTS522A_PM_CTRL3: D3_DELINK_MODE_EN=1, b0=0
+	ok &= wrReg(0xFF78, 0x30, 0x20);  // RTS522A_PME_FORCE_CTL: disable wake PME
+	ok &= wrReg(0xFC00, 0x03, 0x03);  // FPDCTL: ALL_POWER_DOWN
+	uint8_t clkA = 0xFF, petxA = 0xFF, pm3A = 0xFF, pmeA = 0xFF, fpdA = 0xFF;
+	(void)rdReg(0xFE58, clkA);
+	(void)rdReg(0xFF03, petxA);
+	(void)rdReg(0xFF7E, pm3A);
+	(void)rdReg(0xFF78, pmeA);
+	(void)rdReg(0xFC00, fpdA);
+	map->release();
+	char msg[192];
+	snprintf(msg, sizeof(msg), "10ec:522a ok=%u rd=%u CLK %02x->%02x PETX %02x->%02x PM3 %02x->%02x PME %02x->%02x FPD %02x->%02x",
+	         ok ? 1 : 0, r0 ? 1 : 0, clkB, clkA, petxB, petxA, pm3B, pm3A, pmeB, pmeA, fpdB, fpdA);
+	setProperty("RTS522A PM", msg);
+	LOG("RTS522A: %s", msg);
+}
+
 void S0ixStandby::scanUnbound()
 {
 	if (!d3Unbound || !d3Lock) return;
@@ -998,6 +1074,9 @@ void S0ixStandby::scanUnbound()
 		}
 	}
 	it->release();
+
+	if (rtsxPM)
+		for (uint32_t i = 0; i < n; i++) rtsxPowerDown(found[i]);
 
 	IOLockLock(d3Lock);
 	for (uint32_t i = 0; i < d3Count; i++) OSSafeReleaseNULL(d3Dev[i]);

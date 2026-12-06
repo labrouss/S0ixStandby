@@ -139,6 +139,7 @@ under *Known limitations* is a WhateverXe issue independent of sleep.
 | Boot-arg | Effect |
 |---|---|
 | `-s0ixd3` | keep PCI devices that have no macOS driver in D3hot (recommended). A device a third-party kext binds to is skipped: that driver has to manage its link power (e.g. a Realtek card reader with RealtekCardReader keeps the package at PC3, #14) |
+| `-s0ixrtsxpm` | experimental, with `-s0ixd3`: for a driverless **Realtek RTS522A** (`10ec:522a`) PCIe card reader, run Linux's `rts522a_force_power_down` sequence via BAR0 `HAIMR` (`CLK_PM_EN`, `PETXCFG`, `D3_DELINK_MODE_EN`, `PME_FORCE_CTL`, `FPDCTL ALL_POWER_DOWN`) before `-s0ixd3` puts the function into D3hot. Placing RTS522A in D3hot alone can leave its root port (`SPA`) blocking `SLP_S0` at `PC10 99 %`. `RTS522A PM` reports the register transitions |
 | `-s0ixdbg` | verbose log |
 | `-s0ixnogpureset` | never reset the iGPU at wake (not needed with a WhateverXe that reports `TGLS0SleepHookRouted`: the reset steps aside by itself) |
 | `-s0ixgpureset` | reset the iGPU at Deep Idle wake on Gen11/12 CPUs other than Tiger Lake too (off there by default, untested); also keeps the reset when WhateverXe reports `TGLS0SleepHookRouted` |
