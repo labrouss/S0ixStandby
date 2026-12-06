@@ -108,7 +108,7 @@ carry `IOPlatformSystemSleepPolicy` (Q9).
 ### Phase N2: S0ixStandby.kext (USB-stick EFI)
 
 Keep `SSDT-DEEPIDLE.aml` and `-wex-noaccel` (until WhateverXe survives sleep).
-**Tiger Lake: spoof Ice Lake** (`Cpuid1Data` `E5060700…`, base64 `5QYHAAAAAAAAAAAAAAAAAA==`), not Coffee Lake: with Coffee Lake XCPM stops at C6 (FINDINGS §5).
+**Tiger Lake: spoof Ice Lake** (`Cpuid1Data` `E5060700…`, base64 `5QYHAAAAAAAAAAAAAAAAAA==`), not Coffee Lake: with Coffee Lake XCPM stops at C6 (FINDINGS §5). Other CPUs: see the README, "CPUID spoof and Deep Idle"; the boot core must reach CC7 in the halt window.
 XCPM's own view of each Deep Idle: `sysctl machdep.xcpm.deep_idle_last_stats`.
 
 **Step 1 — meter only.** Add the kext and boot-args `-s0ixnodsm -s0ixdbg`.

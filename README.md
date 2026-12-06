@@ -68,14 +68,28 @@ a sleep/wake sequence diagram.
 Keep any existing S3 workaround (e.g. a `_S3` → soft-off patch): if macOS
 picks S3 instead of Deep Idle, you get the old behaviour.
 
-**Tiger Lake:** spoof the CPUID as **Ice Lake** (`Cpuid1Data`
-`E5060700 00000000 00000000 00000000`), not Coffee Lake. With Coffee Lake,
-XCPM stops at core C6 in Deep Idle; with Ice Lake it reaches C10
-([docs/FINDINGS.md](docs/FINDINGS.md) §5). Check with
-`sysctl machdep.xcpm.deep_idle_last_stats`.
-
 **WhateverXe users:** acceleration works across sleep from 0.4.0 on; remove
 `-wex-noaccel`.
+
+### CPUID spoof and Deep Idle
+
+XCPM, macOS's CPU power management, takes its idle states (the MWAIT hints
+for core C6/C7/C8/C10) from the table of the CPU model that `Cpuid1Data`
+says it is. For Deep Idle that table has to offer the **deep core states
+your real CPU supports**; a spoof that only works for booting can cap the
+core at C6, and then the package can't go past PC6 (often PC2) and SLP_S0
+stays 0, whatever the PCH does. The closest generation by name isn't
+always the right one: what counts is the idle-state table.
+
+| Real CPU | Spoof | Deep Idle result |
+|---|---|---|
+| Tiger Lake | **Ice Lake** `0x706E5` (`Cpuid1Data` `E5060700 00000000 00000000 00000000`) | core CC7 99 %, package C10 99 % (HP 840 G8) |
+| Tiger Lake | Coffee Lake `0x906EA` | core stops at **C6** (CC7 0 %), package never below PC6 (FINDINGS §5) |
+| Alder / Raptor Lake | not settled yet | please report your spoof with a `s0ix-status.sh` output ([#9](https://github.com/labrouss/S0ixStandby/issues/9)) |
+
+Check after one sleep: `s0ix-status.sh` → `Halt window on the boot CPU` must
+show **CC7** (not only CC6) for the boot core, and it prints a note when the
+core stayed in C6; XCPM's own view is `sysctl machdep.xcpm.deep_idle_last_stats`.
 
 ### Waking from Deep Idle: power button, lid, keyboard
 

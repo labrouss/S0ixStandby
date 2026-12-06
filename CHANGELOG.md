@@ -2,6 +2,10 @@
 
 ## 0.6.19 (unreleased)
 
+- README: new "CPUID spoof and Deep Idle" section (the spoof's idle-state
+  table decides how deep the core goes; TGL → Ice Lake verified, Coffee Lake
+  caps the core at C6; ADL/RPL open). `s0ix-status.sh` notes when the boot
+  core stayed in C6 (CC7 0 %) in the halt (#9).
 - README brought up to date with 0.5.19–0.6.19: status, power (S0i3.0 97 %,
   0.62 %/h over 19.3 h), keyboard full wake, recommended setup on the 0.8.7
   #203 branch with the S0i3.0 flags, the awake GPU stall (CSB read pointer

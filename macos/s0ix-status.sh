@@ -20,6 +20,15 @@ if [ -n "$TSC" ] && [ -n "$TSCF" ] && [ "$TSCF" -gt 0 ]; then
   echo "$P" | grep '"Last C-state percent"' | sed 's/.*= {//; s/}$//; s/,/  /g; s/"//g; s/^/  /'
   echo "Halt window on the boot CPU (% of halt):"
   echo "$P" | grep '"Last halt C-state percent"' | sed 's/.*= {//; s/}$//; s/,/  /g; s/"//g; s/^/  /'
+  # Core stuck at C6: XCPM never asked for a deeper state (the CPUID spoof's
+  # idle table), so the package can't go past PC6 whatever the PCH does.
+  H=$(echo "$P" | grep '"Last halt C-state percent"')
+  c6=$(echo "$H" | grep -Eo '"CC6 \(boot core\)"=[0-9]+' | grep -Eo '[0-9]+$')
+  c7=$(echo "$H" | grep -Eo '"CC7 \(boot core\)"=[0-9]+' | grep -Eo '[0-9]+$')
+  if [ -n "$c6" ] && [ -n "$c7" ] && [ "$c7" -eq 0 ] && [ "$c6" -ge 50 ]; then
+    echo "  NOTE: the boot core stayed in C6 (CC7 0 %): XCPM didn't request a deeper"
+    echo "  state. Check the CPUID spoof (README, \"CPUID spoof and Deep Idle\"; FINDINGS §5)."
+  fi
 else
   echo "(no C-state/TSC data yet: needs kext >= 0.1.4 and one sleep)"
 fi
