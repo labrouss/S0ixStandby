@@ -1,6 +1,16 @@
 # Changelog
 
-## 0.6.22 (unreleased)
+## 0.6.23 (unreleased)
+
+- New `macos/wex-csb-failure.sh`: after a natural GPU hang on WhateverXe
+  (TGL, `tgl-s0-csb` builds), before reboot, reports whether
+  `TGLCSB12Live`, `TGLCSBFailure0`, `TGLHangPreStopReady` and
+  `TGLHangBatchCaptureReady` are on the registry root and decodes the
+  first-hang CSB record (schema 307) per engine: software head, error,
+  lastRaw, native head, HWSP CSB entries and tail, and whether each copy
+  is complete. Kernel addresses print as `<kptr>` (WhateverXe #203).
+
+## 0.6.22 (2026-12-06)
 
 - README: Huawei MateBook 16s 2023 (i9-13900H, RPL-H) report and CPUID
   table row: Ice Lake spoof, PC10 99 %, S0i3.0 ~98 % (#25, guojunwh).

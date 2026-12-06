@@ -204,6 +204,14 @@ first new `.panic` / `.gpuRestart`. After a hang the log ends at the round
 that hung; run `wake-report.sh` then. On battery (or without
 `-s0ixacnortc`), since that flag blocks RTC wakes on AC.
 
+### After a GPU hang (WhateverXe)
+
+If the screen freezes with a `.gpuRestart` report, don't sleep the machine.
+While it still responds, run `sudo bash macos/wex-csb-failure.sh > csb.txt`
+before rebooting. It decodes WhateverXe's first-hang CSB record
+(`TGLCSBFailure0`, TGL `tgl-s0-csb` builds) with kernel addresses masked,
+for WhateverXe #203. `IOREG_FILE=<saved ioreg -lw0 -d 1>` decodes a saved dump.
+
 ### Measuring a short sleep with the battery gauge
 
 (brandonedley, #7) AppleSmartBattery refreshes about every 60 s
