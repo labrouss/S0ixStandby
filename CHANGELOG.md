@@ -1,6 +1,11 @@
 # Changelog
 
-## 0.6.21 (unreleased)
+## 0.6.22 (unreleased)
+
+- README: Huawei MateBook 16s 2023 (i9-13900H, RPL-H) report and CPUID
+  table row: Ice Lake spoof, PC10 99 %, S0i3.0 ~98 % (#25, guojunwh).
+
+## 0.6.21 (2026-12-06)
 
 - New `-s0ixrtsxpm` (experimental, with `-s0ixd3`; #23, coolchenK): for a
   driverless Realtek RTS522A card reader (`10ec:522a`), Linux's
