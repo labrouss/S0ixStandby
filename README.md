@@ -121,6 +121,21 @@ With a WhateverXe without the fix, keep the default GPU reset; that combination
 woke fine but could hang `GFX0()` at a later sleep entry. The runtime GPU stall
 under *Known limitations* is a WhateverXe issue independent of sleep.
 
+### Recommended setup (Alder / Raptor Lake + WhateverXe)
+
+From the RPL reports so far (MateBook 16s 2023 [#25](https://github.com/labrouss/S0ixStandby/issues/25), LG gram Style 16 [#23](https://github.com/labrouss/S0ixStandby/pull/23), Dell Latitude 5540 [#9](https://github.com/labrouss/S0ixStandby/issues/9)). Two independent fixes are needed before the package leaves PC2; each alone isn't enough:
+
+| | |
+|---|---|
+| CPUID spoof | **Ice Lake** `0x706E5` (see [CPUID spoof and Deep Idle](#cpuid-spoof-and-deep-idle)). With Comet Lake the core stops at C6 and the package at PC2 |
+| WhateverXe | a build that **releases the display power wells for sleep** (`PWR_WELL_CTL1/2` → 0, DC9): coolchenK's `-wex-d13-sleep-wells` ([WhateverXe #299](https://github.com/b00t0x/WhateverXe/issues/299), on 0.8.7) or brandonedley's `-wex-d13-dc9-pwroff` (branch `bmac/086-s0ix`, 0.8.6), plus `-wex-s0-csb-resync`. Background: [WhateverXe #286](https://github.com/b00t0x/WhateverXe/issues/286) |
+| S0ixStandby | defaults (HPET fix on: it is what unlocks SLP_S0 at PC10), `-s0ixwifipm`, `-s0ixhdapm s0ixhdapg=0`; `-s0ixishpm s0ixishdelay=240` where there is an ISH; per device: `-s0ixd3`, `-s0ixrtsxpm` (RTS522A card reader), `-s0ixlanpm` (I219). `s0ixfn=0x198` only if the DPOF latch applies (§13) |
+| Wi-Fi | AirportItlwm or ForbiddenItlwm (stop the adapter for sleep), not itlwm ([#19](https://github.com/labrouss/S0ixStandby/issues/19)) |
+| DeepIdleInputWake | optional, keyboard / trackpad wake |
+| Check | `s0ix-status.sh`: boot core **CC7** in the halt window, `Display power at sleep` with `PWR_WELL_CTL1/2 0x00000000` and DC9, `PC10` ~99 %, then SLP_S0 and `Last LPM substates` |
+
+Results with both fixes: MateBook 16s PC10 99 %, S0i3.0 ~98 %; LG gram PC10 99 %, S0i3.0 97.7 %; Latitude 5540 PC10 99 % (SLP_S0 still being worked on).
+
 ### Platform support
 
 | Platform | Status |

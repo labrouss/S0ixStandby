@@ -4,6 +4,10 @@
 
 - README: Huawei MateBook 16s 2023 (i9-13900H, RPL-H) report and CPUID
   table row: Ice Lake spoof, PC10 99 %, S0i3.0 ~98 % (#25, guojunwh).
+- README: "Recommended setup (Alder / Raptor Lake + WhateverXe)": the two
+  fixes RPL needs (Ice Lake spoof, display power wells released for sleep
+  via WhateverXe #299 / `bmac/086-s0ix`), S0ixStandby flags, Wi-Fi driver,
+  checks, and the results so far (#9, #23, #25, WhateverXe #286).
 
 ## 0.6.21 (2026-12-06)
 
