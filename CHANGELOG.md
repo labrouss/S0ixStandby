@@ -1,6 +1,20 @@
 # Changelog
 
-## 0.6.24 (unreleased)
+## 0.6.25 (unreleased)
+
+- `-s0ixlanulp`: the entry note now says `ULP requested, not yet confirmed
+  at 200 ms` instead of `ULP_CFG_DONE not set in 200 ms`; on the Latitude
+  5540 the ME confirmed later and ULP was in effect.
+- README: Latitude 5540 (RPL-U) reaches SLP_S0 / S0i2.0 (180 s of a 240 s
+  test) with `-s0ixlans0ix -s0ixlanulp` and AppleSDXC (#9, Emobility1040);
+  platform row, CPUID table and ADL/RPL recommended setup updated (I219 ULP
+  flags, new card reader row: keep the reader's own driver where there is
+  one).
+- FINDINGS §17: finding the last SLP_S0 requirements from the BIOS LPM
+  table (`PEPD.L0IX`): card reader (`SPC_PG`, Gen2 PLL, ModPHY) and I219
+  ULP (`GBE_PG`).
+
+## 0.6.24 (2026-12-06)
 
 - New `-s0ixlanulp` (experimental, with `-s0ixlans0ix`; #9, Emobility1040):
   PHY ULP (ultra low power) for an ADP-or-newer I219 with valid ME firmware,

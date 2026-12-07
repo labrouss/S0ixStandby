@@ -438,7 +438,8 @@ const char *S0ixStandby::i219Entry(LanDev &l)
 		e1kSet(m, kE1kH2me, kE1kStartDpg, kE1kExitDpg);
 		note = "S0ix entry done (ME)";
 		if (l.ulpReq) {
-			// Linux doesn't wait here; poll up to 200 ms only to report it.
+			// Linux doesn't wait here; poll up to 200 ms only to report it. The ME
+			// can take longer (#9: not set at 200 ms, yet ULP was in effect).
 			uint32_t i = 0;
 			while (!(e1kR(m, kE1kFwsm) & kE1kFwsmUlpDone) && i < 20) { IODelay(10000); i++; }
 			const uint32_t fwsm = e1kR(m, kE1kFwsm);
@@ -446,7 +447,7 @@ const char *S0ixStandby::i219Entry(LanDev &l)
 				snprintf(l.s0ixDiag, sizeof(l.s0ixDiag), "S0ix entry done (ME, ULP configured after %u ms; FWSM 0x%08x, H2ME 0x%08x)",
 				         i * 10, fwsm, e1kR(m, kE1kH2me));
 			else
-				snprintf(l.s0ixDiag, sizeof(l.s0ixDiag), "S0ix entry done (ME, ULP requested, ULP_CFG_DONE not set in 200 ms; FWSM 0x%08x, H2ME 0x%08x)",
+				snprintf(l.s0ixDiag, sizeof(l.s0ixDiag), "S0ix entry done (ME, ULP requested, not yet confirmed at 200 ms; FWSM 0x%08x, H2ME 0x%08x)",
 				         fwsm, e1kR(m, kE1kH2me));
 			note = l.s0ixDiag;
 		}

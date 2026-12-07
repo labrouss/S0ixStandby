@@ -682,6 +682,47 @@ its end), and a real `setPowerStateOff()` in itlwm. The fix belongs in the
 Wi-Fi driver. Since 0.6.11 the status output names the Wi-Fi driver
 (`Wi-Fi driver`), with a note when it is itlwm.
 
+## 17. I219 ULP and the BIOS LPM requirement table: SLP_S0 on Raptor Lake-U (2026-12-07, #9)
+
+Emobility1040, Dell Latitude 5540 (i5-1335U, RPL-U), macOS 26.7.3. With the
+Ice Lake spoof and WhateverXe releasing the display wells, PC10 97–99 % but
+SLP_S0 = 0. They read the BIOS LPM requirement matrix (`_SB.PEPD.L0IX`, 192
+bytes = 8 substates × 6 registers, the Linux TGL layout that RPL-P/U uses:
+clock sources, power gating, D3, VNN requests, VNN misc, wake signals) with a
+small Linux module. `LPM_EN = 0x1` (S0i2.0 only), so only row 0 counts.
+Required bits set in a successful Linux latch but clear in the macOS halt
+snapshot:
+
+- `LPM_STATUS_0` bits 9, 19 (PCIe/USB3.1 Gen2 PLL off), 28
+- `LPM_STATUS_1` bits 8 (`SPC_PG`, root-port controller C) and 21 (`GBE_PG`)
+- `LPM_STATUS_4` bit 16 (`MPHY_Core_DL_REQ`)
+
+Steps:
+
+- **Card reader:** with AppleSDXC excluded and the GL9755 in D3hot (from
+  `-s0ixd3`), `SPC` stayed on (that link reaches PCI-PM L1 but L1.2 only with
+  `-s0ixl12`). With AppleSDXC back, `SPC_PG`, the Gen2 PLL, bit 28 and the
+  ModPHY core all cleared: the clock bits followed the lane owners.
+- **GbE:** the I219 was in D3 (`GBE_D3` set) and the ME S0ix flow ran, but
+  `GBE_PG` stayed 0. Linux `__e1000_shutdown()` also calls
+  `e1000_enable_ulp_lpt_lp()` before the S0ix flow (only with magic-packet or
+  link-change WoL; otherwise it powers the PHY down). With ME firmware that is
+  only `H2ME` ULP + enforce settings. `-s0ixlanulp` (0.6.24) does that, and
+  undoes it after the DPG exit, since no macOS driver resets the PHY. With it
+  `GBE_PG` set and **SLP_S0 180.5 s of a 240 s test, all S0i2.0**.
+- The ME set `FWSM.ULP_CFG_DONE` later than 200 ms after the request (not
+  yet set when polled); at wake it took 140 ms to clear.
+- Bit 9 of `LPM_STATUS_0` is in the S0i2.0 mask and still clear in the
+  snapshot, but S0i2.0 is entered anyway (as with bit 1 in the Linux latch):
+  a snapshot taken at another moment, or not checked at entry.
+
+Method worth reusing: when PC10 is reached but SLP_S0 isn't, take the BIOS
+requirement rows of the enabled substates, and look only at bits required,
+set under Linux and clear under macOS. The `Last SLP_S0 blockers at halt`
+list is a heuristic of blocks still powered and doesn't use the BIOS table
+(on this machine it still lists GBE, ISH, CSE and CNVI while S0i2.0 is
+reached).
+
 ## Still to capture
 
 - A 30–60 min run of `s2idle-test.sh` for a tighter power number.
