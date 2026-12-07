@@ -1,6 +1,19 @@
 # Changelog
 
-## 0.6.25 (unreleased)
+## 0.6.26 (unreleased)
+
+- New `acpi/SSDT-PEPFWD` (from ann0see, #9): for firmware whose LPS0 device
+  `\_SB.PEPD` returns `_STA` 0 outside Windows, so no `PNP0D80` device is
+  published and the kext never loads at boot (`kmutil load` by hand works).
+  Adds `\_SB.PEPX` (`PNP0D80`, Darwin only, only while PEPD is hidden)
+  forwarding `_DSM` to PEPD; a PEPD without `_STA` leaves it off. README
+  install step and file tables.
+- README: ThinkPad L13 Yoga Gen 4 (RPL-U) report: S0i2.0 with the Ice Lake
+  spoof and WhateverXe #299; internal panel black after wake until a
+  modeset. ADL/RPL setup: `-wex-s0-csb-resync` or #299's CSB wake ordering,
+  not both (wake panic with an older local patch plus #299).
+
+## 0.6.25 (2026-12-07)
 
 - `-s0ixlanulp`: the entry note now says `ULP requested, not yet confirmed
   at 200 ms` instead of `ULP_CFG_DONE not set in 200 ms`; on the Latitude

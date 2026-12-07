@@ -46,6 +46,7 @@ a sleep/wake sequence diagram.
 | Piece | Role |
 |---|---|
 | `acpi/SSDT-DEEPIDLE` | Defines `\_SB.LPS0` and `\_GPE.LXEN` (Darwin only). AppleACPIPlatform then publishes `IOPMDeepIdleSupported`, and macOS sleeps with type 7 (Deep Idle, XNU `acpi_idle_kernel()`) instead of ACPI S3 |
+| `acpi/SSDT-PEPFWD` | Only if the kext doesn't load at boot: firmware whose LPS0 device (`\_SB.PEPD`) reports `_STA` = 0 outside Windows publishes no `PNP0D80` device for the kext to match. Adds `\_SB.PEPX` (`PNP0D80`, Darwin only, only while PEPD is hidden) forwarding `_DSM` to PEPD. Use with SSDT-DEEPIDLE (from ann0see, [#9](https://github.com/labrouss/S0ixStandby/issues/9)) |
 | `acpi/SSDT-LIDWAKE` | Experimental, per machine: gives the lid device a `_PRW` on the EC's GPE so opening the lid wakes from Deep Idle. **Not for the HP 840 G8** (lid/EC dark wakes lead to the `GFX0()` hang, on AC and battery); for machines whose graphics driver survives dark-wake re-sleeps |
 | `acpi/SSDT-PBTN-PRW0` | Optional, firmware-specific: power-button wake through the EC's GPE for an ACPI control-method button (`PNP0C0C`) whose `_PRW` macOS doesn't arm for Deep Idle. Tested on the Dell Latitude 3420 (agostino64). See [Power-button wake](docs/PBTN-PRW0.md) for applicability, adaptation and testing |
 | `acpi/SSDT-BATFULL` | Optional, per machine: reports the battery as full when the EC stops charging just short of full on AC, which otherwise makes macOS dark-wake every ~5 min ([BATTERY-FULL](docs/BATTERY-FULL.md)). Needs a `_BST` → `XBST` rename (`tools/find-bst.py`) |
@@ -61,7 +62,9 @@ a sleep/wake sequence diagram.
 3. `sudo pmset -a hibernatemode 0 standby 0 powernap 0 tcpkeepalive 0`.
 4. Reboot, then check: `ioreg -rd1 -c IOPMrootDomain | grep DeepIdle` must
    show `IOPMDeepIdleSupported = Yes`; `macos/s0ix-status.sh` shows what the
-   kext found and measured.
+   kext found and measured. If `ioreg -c S0ixStandby` is empty (the kext
+   didn't load at boot, though `kmutil load` by hand works), the firmware
+   hides its `PNP0D80` device: add `SSDT-PEPFWD.aml` as well.
 5. If `s0ix-status.sh` shows `Battery full state = stuck …` on AC, add
    SSDT-BATFULL ([BATTERY-FULL](docs/BATTERY-FULL.md)).
 
@@ -128,14 +131,14 @@ From the RPL reports so far (MateBook 16s 2023 [#25](https://github.com/labrouss
 | | |
 |---|---|
 | CPUID spoof | **Ice Lake** `0x706E5` (see [CPUID spoof and Deep Idle](#cpuid-spoof-and-deep-idle)). With Comet Lake the core stops at C6 and the package at PC2 |
-| WhateverXe | a build that **releases the display power wells for sleep** (`PWR_WELL_CTL1/2` → 0, DC9): coolchenK's `-wex-d13-sleep-wells` ([WhateverXe #299](https://github.com/b00t0x/WhateverXe/issues/299), on 0.8.7) or brandonedley's `-wex-d13-dc9-pwroff` (branch `bmac/086-s0ix`, 0.8.6), plus `-wex-s0-csb-resync`. Background: [WhateverXe #286](https://github.com/b00t0x/WhateverXe/issues/286) |
+| WhateverXe | a build that **releases the display power wells for sleep** (`PWR_WELL_CTL1/2` → 0, DC9): coolchenK's `-wex-d13-sleep-wells` ([WhateverXe #299](https://github.com/b00t0x/WhateverXe/issues/299), on 0.8.7) or brandonedley's `-wex-d13-dc9-pwroff` (branch `bmac/086-s0ix`, 0.8.6). For the CSB at wake, `-wex-s0-csb-resync`, or with #299 its own TGL CSB wake-ordering patch, not both: on a ThinkPad L13 Yoga Gen 4 an older local `-wex-s0-csb-resync` patch together with #299 panicked at wake (`wakeRefs` underflow); #299 alone was clean over 4+ cycles ([#9](https://github.com/labrouss/S0ixStandby/issues/9)). Background: [WhateverXe #286](https://github.com/b00t0x/WhateverXe/issues/286) |
 | S0ixStandby | defaults (HPET fix on: it is what unlocks SLP_S0 at PC10), `-s0ixwifipm`, `-s0ixhdapm s0ixhdapg=0`; `-s0ixishpm s0ixishdelay=240` where there is an ISH; per device: `-s0ixd3`, `-s0ixrtsxpm` (RTS522A card reader), `-s0ixlans0ix -s0ixlanulp` (I219 on ADP or newer with ME firmware; `-s0ixlanpm` for other NICs). `s0ixfn=0x198` only if the DPOF latch applies (§13) |
 | Card reader | keep its own driver where macOS has one (AppleSDXC for a GL9755): on the Latitude 5540, with AppleSDXC excluded and the reader in D3hot, its root-port controller (`SPC`), the PCIe/USB3.1 Gen2 PLL and the ModPHY core stayed on; with AppleSDXC they cleared. `-s0ixd3` / `-s0ixrtsxpm` are for readers without a driver |
 | Wi-Fi | AirportItlwm or ForbiddenItlwm (stop the adapter for sleep), not itlwm ([#19](https://github.com/labrouss/S0ixStandby/issues/19)) |
 | DeepIdleInputWake | optional, keyboard / trackpad wake |
 | Check | `s0ix-status.sh`: boot core **CC7** in the halt window, `Display power at sleep` with `PWR_WELL_CTL1/2 0x00000000` and DC9, `PC10` ~99 %, then SLP_S0 and `Last LPM substates`. If PC10 is there but SLP_S0 stays 0, compare the latched LPM status with the BIOS requirement table for the enabled substates (FINDINGS §17) |
 
-Results with both fixes: MateBook 16s PC10 99 %, S0i3.0 ~98 %; LG gram PC10 99 %, S0i3.0 97.7 %; Latitude 5540 PC10 97–99 %, and with `-s0ixlans0ix -s0ixlanulp` plus AppleSDXC SLP_S0 / **S0i2.0** 180 s of a 240 s test (its BIOS enables S0i2.0 only).
+Results with both fixes: MateBook 16s PC10 99 %, S0i3.0 ~98 %; LG gram PC10 99 %, S0i3.0 97.7 %; Latitude 5540 PC10 97–99 %, and with `-s0ixlans0ix -s0ixlanulp` plus AppleSDXC SLP_S0 / **S0i2.0** 180 s of a 240 s test (its BIOS enables S0i2.0 only); ThinkPad L13 Yoga Gen 4 PC10 99 %, S0i2.0 44 s (S0i3.0 0, ISH and CNVi still on, internal panel black after wake).
 
 ### Platform support
 
@@ -148,6 +151,7 @@ Results with both fixes: MateBook 16s PC10 99 %, S0i3.0 ~98 %; LG gram PC10 99 %
 | Alder / Raptor Lake package stuck at PC2/PC3 | One known cause: the Intel `_DSM` fn 5 sets the Type-C IOM's DPOF bit, which on some ADL/RPL machines holds the package at PC2/PC3 until a reboot ([FINDINGS §13](docs/FINDINGS.md), #7). Try `s0ixfn=0x198` from a fresh boot, or rename the TCSS SSDT's `DPOF` field. Fixed it on a ThinkPad X1 Yoga Gen 7 (ADL-P), **not** on a ThinkPad E16 Gen 3 (RPL-H), where the PMC counters point to a PCH-side device active during the halt (FINDINGS §13.1). To see which side blocks on your machine, use the PMC telemetry diff in [TESTING.md](docs/TESTING.md#finding-what-blocks-pc10-pmc-telemetry-diff). Tiger Lake isn't affected |
 | Alder Lake-P, itlwm (report) | ASUS VivoBook K3402ZA, i5-12500H ([#19](https://github.com/labrouss/S0ixStandby/issues/19), williamleecn): PC10 99 % but SLP_S0 0 while **itlwm** (Ethernet build) was loaded, also with `-s0ixwifipm`: its sleep leaves the AX211 firmware running. Without itlwm: SLP_S0 99.9 %. Use AirportItlwm, or no Wi-Fi kext ([FINDINGS §16](docs/FINDINGS.md)). `Wi-Fi driver` in the status output names the driver |
 | Intel Raptor Lake-U, WhateverXe (report) | Dell Latitude 5540, i5-1335U, 8086:A7A1, I219-LM 0dc5, GL9755 ([#9](https://github.com/labrouss/S0ixStandby/issues/9), Emobility1040), macOS 26: **SLP_S0 / S0i2.0** (180 s of a 240 s test; BIOS enables S0i2.0 only) with the Ice Lake CPUID spoof, WhateverXe 0.8.7 with the display sleep wells patch ([WhateverXe #286](https://github.com/b00t0x/WhateverXe/issues/286): the wells had held the package at PC2), the HPET fix, AppleSDXC for the card reader and `-s0ixlans0ix -s0ixlanulp`; Wi-Fi driver and Ethernet after wake still being checked. The last missing requirements were found from the BIOS LPM table (FINDINGS §17) |
+| Intel Raptor Lake-U, WhateverXe (report) | Lenovo ThinkPad L13 Yoga Gen 4, i5-1335U, 8086:A7A1 ([#9](https://github.com/labrouss/S0ixStandby/issues/9), ann0see), macOS 26.7.3: the kext loads only with [SSDT-PEPFWD](acpi/SSDT-PEPFWD.dsl) (`PEPD._STA` 0 under macOS). With the Ice Lake spoof, WhateverXe 0.8.7 + both #299 patches (`-wex-d13-sleep-wells`), `-s0ixwifipm -s0ixhdapm s0ixhdapg=0`: CC7 / PC10 99 %, display wells 0 / DC9, **SLP_S0 / S0i2.0** 44 s, S0i3.0 0 (`LPM_EN 0x9`; blockers ISH, CNVi). The **internal eDP stays black after wake** (DC9 → DC0, wells and backlight back, mode valid, but no scanout); a modeset (dock, or a refresh-rate toggle) relights it: a display-driver matter |
 | Raptor Lake-H, WhateverXe (report) | Huawei MateBook 16s 2023, i9-13900H, 8086:A7A0 ([#25](https://github.com/labrouss/S0ixStandby/issues/25), guojunwh): **PC10 99 %, SLP_S0 ~100 %, S0i3.0 ~98 %** with the Ice Lake CPUID spoof, the default HPET fix, `-s0ixwifipm` (ForbiddenItlwm, adapter stopped for sleep), DeepIdleInputWake, and WhateverXe's `-wex-d13-dc9-pwroff` (display wells to 0, DC9); keyboard, power-button and lid wake. No `s0ixfn` workaround needed. A PC-beep tone with the HPET fix on the Conexant SN6140 codec went away once its beep widget (NID 18) was disabled in VoodooHDA. [EFI](https://github.com/guojunwh/Huawei-MateBook-16s-2023-Hackintosh) |
 | Intel Ice Lake / Alder Lake / Raptor Lake iGPU | sleep path generic; the iGPU reset stays off unless `-s0ixgpureset` (untested there, e.g. with NootedGreen) |
 | **AMD** | **not supported.** XNU's Deep Idle halt (`pmCPUHalt(PM_HALT_SLEEP)`, xnu `osfmk/i386/pmCPU.c`) needs a CPU power-management halt handler (Intel XCPM / AppleIntelCPUPowerManagement); without one it stops the CPU with interrupts off and it never wakes, with or without the `_DSM` calls. Don't install SSDT-DEEPIDLE on AMD. From 0.5.0 the kext detects AMD and stays out of the sleep path |
@@ -252,7 +256,7 @@ make DEBUG=1  # build/Debug/S0ixStandby.kext
 | `linux/` | `s2idle-test.sh`, `capture-baseline.sh` (reference measurements under Linux) |
 | `S0ixStandby/` | Kext source |
 | `DeepIdleInputWake/` | Optional Lilu plugin for keyboard / trackpad wake (own README) |
-| `acpi/` | `SSDT-DEEPIDLE`, and the optional `SSDT-LIDWAKE`, `SSDT-PBTN-PRW0` ([PBTN-PRW0](docs/PBTN-PRW0.md)), `SSDT-BATFULL` ([BATTERY-FULL](docs/BATTERY-FULL.md)) |
+| `acpi/` | `SSDT-DEEPIDLE`, and the optional `SSDT-PEPFWD` (hidden `PNP0D80`), `SSDT-LIDWAKE`, `SSDT-PBTN-PRW0` ([PBTN-PRW0](docs/PBTN-PRW0.md)), `SSDT-BATFULL` ([BATTERY-FULL](docs/BATTERY-FULL.md)) |
 | `tools/` | `privacy-scan.sh` (CI), `redact.sh` (used by the capture scripts), `find-bst.py` (OpenCore `_BST` rename for SSDT-BATFULL), `pmtel.c` (IOReport counter reader, used by `pmc-sleep-diff.sh`) |
 
 ## Related
