@@ -676,9 +676,18 @@ S0i2.0 99.9 %.
   xHCI gated. Loading the firmware (IntelBluetoothFirmware + IntelBTPatcher +
   BlueToolFixup) cleared it; reproduced both ways on Linux.
 
-Open: whether AirportItlwm on ADL-P also clears `LPM_STATUS_3[8]` (its sleep
-uses the same `iwx_stop_device()`, which the reporter found re-arms MSI-X at
-its end), and a real `setPowerStateOff()` in itlwm. The fix belongs in the
+**Confirmed on Raptor Lake-U (2026-12-07, #9):** Dell Latitude 5540, AX211
+CNVi. With itlwm 2.3.0, `LPM_STATUS_3[8]` stayed set and `LPM_STATUS_0[30]`
+clear, so SLP_S0 = 0; four experimental itlwm builds (among them no hardware
+re-prepare and no RF-kill interrupt re-arm at shutdown) didn't change that.
+With **ForbiddenItlwm 0.7.0-beta.3** (registers as `AirportItlwm`),
+connected to an AP before sleep, `LPM_STATUS_3[8]` was clear, `0[30]` set and
+S0i2.0 reached (156 s of a 240 s test); Wi-Fi reconnected after wake. The
+ThinkPad L13 Yoga Gen 4 (same platform) with ForbiddenItlwm, connected: 97.8 %
+S0i2.0. `Last SLP_S0 blockers at halt` still lists CNVI there, so that list
+is not a reliable verdict for the Wi-Fi.
+
+Open: a real `setPowerStateOff()` in itlwm. The fix belongs in the
 Wi-Fi driver. Since 0.6.11 the status output names the Wi-Fi driver
 (`Wi-Fi driver`), with a note when it is itlwm.
 
@@ -709,7 +718,10 @@ Steps:
   link-change WoL; otherwise it powers the PHY down). With ME firmware that is
   only `H2ME` ULP + enforce settings. `-s0ixlanulp` (0.6.24) does that, and
   undoes it after the DPG exit, since no macOS driver resets the PHY. With it
-  `GBE_PG` set and **SLP_S0 180.5 s of a 240 s test, all S0i2.0**.
+  `GBE_PG` set and **SLP_S0 180.5 s of a 240 s test, all S0i2.0** (itlwm disabled).
+- **Wi-Fi:** with itlwm back, SLP_S0 returned to 0 (`LPM_STATUS_3[8]` set,
+  `0[30]` clear, as in §16); with ForbiddenItlwm S0i2.0 is reached with Wi-Fi
+  connected.
 - The ME set `FWSM.ULP_CFG_DONE` later than 200 ms after the request (not
   yet set when polled); at wake it took 140 ms to clear.
 - Bit 9 of `LPM_STATUS_0` is in the S0i2.0 mask and still clear in the

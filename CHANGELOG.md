@@ -1,6 +1,15 @@
 # Changelog
 
-## 0.6.27 (unreleased)
+## 0.6.28 (unreleased)
+
+- README: Latitude 5540 (#9, Emobility1040) reaches S0i2.0 with Wi-Fi on:
+  ForbiddenItlwm 0.7.0-beta.3 instead of itlwm 2.3.0, connected before
+  sleep, reconnecting after wake, display back.
+- FINDINGS §16: the itlwm CNVi chain (`LPM_STATUS_3[8]` → `0[30]`) is
+  confirmed on Raptor Lake-U, and an AirportItlwm-based driver clears it;
+  §17 adds the Wi-Fi step.
+
+## 0.6.27 (2026-12-07)
 
 - README, ThinkPad L13 Yoga Gen 4 (#9, ann0see), corrected: the black
   internal panel after wake was not a missing modeset on Deep Idle wake.
