@@ -1,6 +1,20 @@
 # Changelog
 
-## 0.6.26 (unreleased)
+## 0.6.27 (unreleased)
+
+- README, ThinkPad L13 Yoga Gen 4 (#9, ann0see), corrected: the black
+  internal panel after wake was not a missing modeset on Deep Idle wake.
+  Its control-method power button (`PNP0C0C`) only latched `PWRBTN_STS`
+  (`PM1_EN during halt 0x0420`); with `-s0ixpwrbtnwake` it gives a real
+  `PWRBTN` wake, the panel relights natively, and S0i2.0 is 254 s of a 260 s
+  sleep (97.8 %). USB / XDCI wakes can still leave the panel black until a
+  modeset. The fan keeps running for a while after the halt is entered.
+  Wi-Fi: ForbiddenItlwm, associated.
+- README: `-s0ixpwrbtnwake` and the wake table now also cover a
+  control-method power button whose press sets the fixed `PWRBTN_STS`
+  (try it before SSDT-PBTN-PRW0).
+
+## 0.6.26 (2026-12-07)
 
 - New `acpi/SSDT-PEPFWD` (from ann0see, #9): for firmware whose LPS0 device
   `\_SB.PEPD` returns `_STA` 0 outside Windows, so no `PNP0D80` device is
