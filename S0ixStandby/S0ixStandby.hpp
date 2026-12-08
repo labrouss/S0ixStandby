@@ -423,6 +423,8 @@ private:
 	uint32_t ecWakeCount {0};
 	const char *ecGpeFrom {nullptr};
 	uint32_t ecTries {0};
+	uint8_t wakeDevTries {0};
+	bool wakeDevsDone {false};
 	bool ecGpeWasOn {true};
 	// s0ixtrace=0xNN: stage breadcrumbs in a battery-backed CMOS byte, so the
 	// last sleep/wake step reached survives a forced power-off.
@@ -431,6 +433,7 @@ private:
 	void trace(uint8_t stage);
 	void setupWakeInfo();
 	void findEcGpe();
+	void publishWakeDevices();     // "Lid device", "Power button device" (path, _PRW, PRW0)
 	void publishEcWake();
 	void publishWakeInfo();
 	bool setupRtcBlock();

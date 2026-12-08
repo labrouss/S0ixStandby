@@ -2190,6 +2190,7 @@ void S0ixStandby::setupWakeInfo()
 	findEcGpe();
 
 	publishEcWake();
+	publishWakeDevices();
 }
 
 // The EC's GPE number: s0ixecgpe=N overrides; otherwise _GPE of the PNP0C09
@@ -2221,6 +2222,80 @@ void S0ixStandby::findEcGpe()
 		it->release();
 	}
 	hid->release();
+}
+
+// A _PRW-style package's GPE: an integer, or "GPE block" for a package
+// (a GPE block device reference). Returns false if absent.
+static bool wakePkgGpe(IOACPIPlatformDevice *dev, const char *name, char *out, size_t cap)
+{
+	OSObject *o = nullptr;
+	if (dev->evaluateObject(name, &o) != kIOReturnSuccess || !o) return false;
+	OSArray *a = OSDynamicCast(OSArray, o);
+	OSObject *g = a ? a->getObject(0) : nullptr;
+	if (OSNumber *n = OSDynamicCast(OSNumber, g)) snprintf(out, cap, "GPE 0x%x", n->unsigned32BitValue());
+	else if (OSDynamicCast(OSArray, g)) snprintf(out, cap, "GPE block");
+	else snprintf(out, cap, "present");
+	o->release();
+	return true;
+}
+
+// For macos/wake-ssdt-gen.sh: the lid (PNP0C0D) and control-method power
+// button (PNP0C0C) as ACPI paths, with their _PRW GPE and any PRW0 (the S0
+// wake GPE AppleACPIPlatform arms; SSDT-LID-PRW0 / SSDT-PBTN-PRW0).
+void S0ixStandby::publishWakeDevices()
+{
+	const IORegistryPlane *plane = IORegistryEntry::getPlane("IOACPIPlane");
+	if (!plane) return;
+	static const char *const hids[2]  = {"PNP0C0D", "PNP0C0C"};
+	static const char *const props[2] = {"Lid device", "Power button device"};
+	bool found[2] = {false, false};
+	IORegistryIterator *it = IORegistryIterator::iterateOver(plane, kIORegistryIterateRecursively);
+	if (!it) return;
+	while (IORegistryEntry *e = it->getNextObject()) {
+		IOACPIPlatformDevice *dev = OSDynamicCast(IOACPIPlatformDevice, e);
+		if (!dev) continue;
+		for (int k = 0; k < 2; k++) {
+			if (found[k]) continue;
+			OSString *hid = OSString::withCString(hids[k]);
+			bool match = hid && dev->compareName(hid, nullptr);
+			if (hid) hid->release();
+			if (!match) continue;
+			found[k] = true;
+			// "IOACPIPlane:/_SB/PCI0@0/LPCB@1f0000/EC0@0/LID0@0" -> "\_SB.PCI0.LPCB.EC0.LID0"
+			char raw[256]; int rlen = sizeof(raw);
+			char path[160]; size_t n = 0; path[0] = 0;
+			if (dev->getPath(raw, &rlen, plane)) {
+				const char *p = raw;
+				while (*p && *p != ':') p++;
+				p = *p ? p + 1 : raw;
+				while (*p && n + 6 < sizeof(path)) {
+					while (*p == '/') p++;
+					const char *seg = p;
+					while (*p && *p != '/' && *p != '@') p++;
+					size_t sl = (size_t)(p - seg);
+					while (*p && *p != '/') p++;
+					bool acpiName = sl > 0 && sl <= 4;
+					for (size_t i = 0; i < sl && acpiName; i++)
+						if (!((seg[i] >= 'A' && seg[i] <= 'Z') || (seg[i] >= '0' && seg[i] <= '9') || seg[i] == '_')) acpiName = false;
+					if (!acpiName) continue;           // "acpi" root and other non-ACPI names
+					path[n] = n ? '.' : '\\';
+					n++;
+					for (size_t i = 0; i < sl && n + 1 < sizeof(path); i++) path[n++] = seg[i];
+					path[n] = 0;
+				}
+			}
+			if (!n) snprintf(path, sizeof(path), "%s", dev->getName());
+			char prw[24], prw0[24];
+			if (!wakePkgGpe(dev, "_PRW", prw, sizeof(prw))) snprintf(prw, sizeof(prw), "none");
+			if (!wakePkgGpe(dev, "PRW0", prw0, sizeof(prw0))) snprintf(prw0, sizeof(prw0), "none");
+			char buf[256];
+			snprintf(buf, sizeof(buf), "%s: _PRW %s, PRW0 %s", path, prw, prw0);
+			setProperty(props[k], buf);
+		}
+		if (found[0] && found[1]) break;
+	}
+	it->release();
+	if (found[0]) wakeDevsDone = true;   // a power button device is optional (fixed feature)
 }
 
 void S0ixStandby::publishEcWake()
@@ -2392,6 +2467,10 @@ void S0ixStandby::battTimerFired(OSObject *owner, IOTimerEventSource *sender)
 			self->ecTries++;
 			self->findEcGpe();
 			if (self->ecGpe != 0xFFFFFFFF) self->publishEcWake();
+		}
+		if (!self->wakeDevsDone && self->wakeDevTries < 10) {
+			self->wakeDevTries++;
+			self->publishWakeDevices();
 		}
 		if (self->hdaCgMask) self->setupHdaPM();
 		if (self->ishPM) self->setupIshPM();

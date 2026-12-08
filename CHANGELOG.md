@@ -1,6 +1,26 @@
 # Changelog
 
-## 0.6.28 (unreleased)
+## 0.6.29 (unreleased)
+
+- New `acpi/SSDT-LID-PRW0` (from ann0see, #9; the approach iqsanfm used on
+  a Latitude 7430): a `PRW0` package on the lid device pointing at the EC's
+  GPE, which AppleACPIPlatform arms for S0 wake. For a lid device with a
+  `_PRW` macOS doesn't arm (ThinkPad L13 Yoga Gen 4: GPE 0x17), and unlike
+  SSDT-LIDWAKE no `_PRW` rename. Lid wake from Deep Idle; a 35 min clamshell
+  sleep on battery had no dark wakes (S0i2.0 99.2 %). AC soak pending.
+  README wake table, file tables, platform row; PBTN-PRW0 coverage table.
+- New `macos/wake-ssdt-gen.sh`: from S0ixStandby's properties, decides
+  whether lid or power-button wake needs a table and writes it with this
+  machine's ACPI path and EC GPE: SSDT-LID-PRW0 (lid `_PRW` not armed),
+  SSDT-LIDWAKE (lid without `_PRW`) or SSDT-PBTN-PRW0 (control-method button
+  not armed; after `-s0ixpwrbtnwake`). It says whether the last wake latched
+  the EC GPE (the lid event really is an EC event), compiles with iasl if
+  installed, and nothing is written where no table is needed.
+- New properties `Lid device` and `Power button device`: the PNP0C0D /
+  PNP0C0C device as an ACPI path, with its `_PRW` GPE and any `PRW0`.
+  `s0ix-status.sh` shows them and notes when the lid's wake GPE isn't armed.
+
+## 0.6.28 (2026-12-07)
 
 - README: Latitude 5540 (#9, Emobility1040) reaches S0i2.0 with Wi-Fi on:
   ForbiddenItlwm 0.7.0-beta.3 instead of itlwm 2.3.0, connected before

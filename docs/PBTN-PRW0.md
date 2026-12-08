@@ -6,6 +6,9 @@ Use this SSDT on a system that already enters Deep Idle and needs its
 firmware path and GPE verified below. Leave the table disabled when the
 button already wakes the system.
 
+`macos/wake-ssdt-gen.sh` (0.6.29+) checks whether the button or the lid needs
+a PRW0 and writes the table with the machine's own device path and EC GPE.
+
 ## How it works
 
 The firmware exposes `\_SB.PBTN` as a `PNP0C0C` device and supplies its
@@ -27,6 +30,7 @@ and [the AppleACPIPlatform wake investigation](https://github.com/b00t0x/Whateve
 | --- | --- |
 | Dell Latitude 3420, Tiger Lake-U, BIOS 1.50.0 | On macOS Tahoe 26.7.3 (25G342), IORegistry showed `acpi-wake-gpe = 24` and `acpi-wake-s0-gpe = 110` on `PBTN`. Three short Deep Idle tests on AC with the SSDT loaded recorded a `PBTN` wake. |
 | Dell G15 5530 | The linked investigation demonstrated the `PRW0` mechanism for lid wake. The Latitude power-button AML is validated on the Latitude model above. |
+| ThinkPad L13 Yoga Gen 4 (S0ixStandby #9), lid | `PRW0 {0x6E, 0x03}` on `\_SB.LID` ([SSDT-LID-PRW0](../acpi/SSDT-LID-PRW0.dsl)): `acpi-wake-s0-gpe = 110`, lid wake from Deep Idle; 35 min clamshell sleep on battery without dark wakes. |
 | Dell Latitude 5540 (S0ixStandby #9) | Same `PBTN._PRW` on GPE `0x18` and EC on `0x6E`; a candidate, not yet tested with this table. |
 | HP EliteBook 840 G8 | The project observed power-button wake through the ACPI fixed feature. That path uses `PM1_EN.PWRBTN_EN` and does not require this SSDT. |
 

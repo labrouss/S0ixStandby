@@ -6,7 +6,7 @@ echo "== kext"
 kextstat 2>/dev/null | grep -i s0ixstandby || kmutil showloaded 2>/dev/null | grep -i s0ixstandby || echo "S0ixStandby not loaded"
 echo
 echo "== S0ixStandby properties"
-ioreg -rd1 -c S0ixStandby -w0 | grep -E '"(DSM|LPIT|C-state meter|CPU model|PKG_CST|D3|SLP_S0 blocker|Sleep count|Last|Total|Residency|Wi-Fi|AC RTC|On AC|Battery full|EC |Wake GPEs|Sleep trace|CMOS bytes|HPET|HDA|Power button|PM1_EN|SOL |LAN PCI|ISH |LPM substates|LTR ignore|RTS522A)' || echo "(no S0ixStandby service)"
+ioreg -rd1 -c S0ixStandby -w0 | grep -E '"(DSM|LPIT|C-state meter|CPU model|PKG_CST|D3|SLP_S0 blocker|Sleep count|Last|Total|Residency|Wi-Fi|AC RTC|On AC|Battery full|EC |Wake GPEs|Sleep trace|CMOS bytes|HPET|HDA|Power button|Lid device|PM1_EN|SOL |LAN PCI|ISH |LPM substates|LTR ignore|RTS522A)' || echo "(no S0ixStandby service)"
 echo
 echo "== Last sleep (computed)"
 P=$(ioreg -rd1 -c S0ixStandby -w0)
@@ -50,6 +50,15 @@ else
   echo "Likely SLP_S0 blockers (IPs still powered at the halt):"
 fi
 echo "$P" | grep '"Last SLP_S0 blockers at halt"' | sed 's/.*= (//; s/)$//; s/"//g; s/^/  /' || true
+# Lid wake: its own _PRW GPE not armed for Deep Idle and no PRW0 yet.
+LIDD=$(echo "$P" | grep -m1 '"Lid device"' | sed -E 's/^[^=]*= "//; s/"$//')
+ARM=$(echo "$P" | grep -m1 '"Wake GPEs armed during halt"')
+LG=$(echo "$LIDD" | grep -oE '_PRW GPE 0x[0-9a-fA-F]+' | grep -oE '0x[0-9a-fA-F]+')
+if [ -n "$LIDD" ] && [ -n "$ARM" ] && echo "$LIDD" | grep -q 'PRW0 none' && \
+   ! echo "$ARM" | grep -qiE "GPE $LG([^0-9a-f]|$)|\(EC\)"; then
+  echo "NOTE: lid ${LIDD%%:*}: its wake GPE${LG:+ $LG} isn't armed for Deep Idle; if opening the lid"
+  echo "  doesn't wake it, run macos/wake-ssdt-gen.sh (writes SSDT-LID-PRW0 / SSDT-LIDWAKE)."
+fi
 echo
 echo "== GPU (-s0ixgpuprobe / -s0ixgpureset)"
 if echo "$P" | grep -q '"GPU registers at wake"'; then
