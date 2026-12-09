@@ -7,6 +7,7 @@ extension AppModel {
         case lastSleep = "Last sleep"
         case history = "History"
         case suggestions = "What to try next"
+        case details = "Details"
         case setup = "Setup check"
         case report = "Report for GitHub"
 
@@ -17,6 +18,7 @@ extension AppModel {
             case .lastSleep: return "moon.zzz"
             case .history: return "chart.bar"
             case .suggestions: return "lightbulb"
+            case .details: return "list.bullet.rectangle"
             case .setup: return "checklist"
             case .report: return "doc.text"
             }
@@ -53,6 +55,7 @@ struct MainWindow: View {
                     case .lastSleep: LastSleepView()
                     case .history: HistoryView()
                     case .suggestions: SuggestionsView()
+                    case .details: DetailsView()
                     case .setup: SetupView()
                     case .report: ReportView()
                     }
@@ -106,6 +109,10 @@ struct LastSleepView: View {
             } else {
                 StatusCard(summary: s, sinceBoot: model.sinceBoot, large: true)
                 SuggestionsPanel(limit: 3)
+            }
+
+            if s.level != .none {
+                CStatesPanel(props: model.props)
             }
 
             RecentSleepsPanel(records: Array(model.history.suffix(5).reversed()))

@@ -1,6 +1,33 @@
 # Changelog
 
-## 0.8.1 (unreleased)
+## 0.8.2 (unreleased)
+
+- App: new **Details** pane with everything `s0ix-status.sh` shows,
+  grouped the same way (sleep measurement, SLP_S0 blockers at the halt and
+  live, wake, devices, GPU with WhateverXe's `TGLS0SleepHookRouted`, display
+  power, PCIe link PM and PMC LTR, `_DSM` / CPU / HPET, sleep trace, recent
+  log, and any new property under "Other"), with a filter. **Last sleep**
+  gains a C-states panel (package PC2–PC10 and the boot core's CC6 / CC7).
+- `s0ix-status.sh`: the kernel-log section matched WindowServer focus lines
+  that carry the app's name (`S0ixStandby:0x0-…`); it now takes only the
+  kext's own lines (`S0ixStandby: `, kernel process).
+
+- README rewritten as a landing page (6,500 → 2,000 words): what works, a
+  quick start (with the Ice Lake spoof step), **the app** (announced at the
+  top), "When it doesn't sleep deep" (the usual causes in order), testing,
+  how it works, documents. Nothing removed; the details moved to new docs:
+  - `docs/SETUP.md`: CPUID spoof, recommended setups (Tiger Lake; Alder /
+    Raptor Lake), waking (power button, lid, keyboard)
+  - `docs/PLATFORMS.md`: the per-machine reports
+  - `docs/BOOT-ARGS.md`: every boot-arg
+  - `docs/LIMITATIONS.md`: known limitations
+  - `docs/TESTING.md`: new Troubleshooting section (sleep hangs, logs)
+- Old README anchors (CPUID spoof, recommended setups, platform support,
+  boot-args, known limitations, waking) still resolve: a "Moved sections"
+  list at the end points to the new places. Scripts and STATUS point to
+  the new docs.
+
+## 0.8.1 (2026-12-09)
 
 App, from the first test on the HP 840 G8:
 - **Last sleep** laid out as in the mockup: SLP_S0, PC10, CC7 and **dark

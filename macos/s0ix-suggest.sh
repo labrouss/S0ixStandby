@@ -128,7 +128,7 @@ SLP=0; [ -n "$RES" ] && [ "$RES" -gt 0 ] 2>/dev/null && SLP=1
 if [ -n "$CC7" ] && [ -n "$CC6" ] && [ "$CC7" -eq 0 ] && [ "$CC6" -ge 50 ]; then
 	say "The boot core stopped at C6 (CC7 0 %): XCPM didn't ask for C7, so the package can't reach PC10." \
 	    "Use the Ice Lake CPUID spoof (Cpuid1Data E5060700 00000000 00000000 00000000) on Tiger/Alder/Raptor Lake." \
-	    "README \"CPUID spoof and Deep Idle\"."
+	    "docs/SETUP.md \"CPUID spoof and Deep Idle\"."
 fi
 if [ -n "$PC10" ] && [ "$PC10" -lt 90 ]; then
 	W1=$(printf '%s' "$DISP" | grep -oE 'PWR_WELL_CTL1 0x[0-9a-f]+' | grep -oE '0x[0-9a-f]+$')
@@ -136,7 +136,7 @@ if [ -n "$PC10" ] && [ "$PC10" -lt 90 ]; then
 	if [ -n "$W1$W2" ] && [ $(( ${W1:-0} | ${W2:-0} )) -ne 0 ]; then
 		say "PC10 only ${PC10} %: the display power wells were still on at sleep (CTL1 ${W1:-?}, CTL2 ${W2:-?})." \
 		    "That's for the display driver: WhateverXe with the display sleep wells patch (-wex-d13-sleep-wells, #299)," \
-		    "or with NootedGreen the eDP / DMC / HPD steps from #7. README \"Recommended setup\"."
+		    "or with NootedGreen the eDP / DMC / HPD steps from #7. docs/SETUP.md \"Recommended setup\"."
 	else
 		say "PC10 only ${PC10} %: something keeps the package shallow (display, a PCIe link without L1.2, an LTR)." \
 		    "Check \"Display power at sleep\", and boot once with -s0ixpcidump for the link and LTR sections."

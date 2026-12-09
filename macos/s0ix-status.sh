@@ -27,7 +27,7 @@ if [ -n "$TSC" ] && [ -n "$TSCF" ] && [ "$TSCF" -gt 0 ]; then
   c7=$(echo "$H" | grep -Eo '"CC7 \(boot core\)"=[0-9]+' | grep -Eo '[0-9]+$')
   if [ -n "$c6" ] && [ -n "$c7" ] && [ "$c7" -eq 0 ] && [ "$c6" -ge 50 ]; then
     echo "  NOTE: the boot core stayed in C6 (CC7 0 %): XCPM didn't request a deeper"
-    echo "  state. Check the CPUID spoof (README, \"CPUID spoof and Deep Idle\"; FINDINGS §5)."
+    echo "  state. Check the CPUID spoof (docs/SETUP.md, \"CPUID spoof and Deep Idle\"; FINDINGS §5)."
   fi
 else
   echo "(no C-state/TSC data yet: needs kext >= 0.1.4 and one sleep)"
@@ -96,8 +96,10 @@ echo
 echo "== kernel log (this boot)"
 # IOLog lines are in the kernel message buffer; the unified log is the fallback.
 # dmesg first: it's instant, while log show --last boot can take a minute.
-KL=$(dmesg 2>/dev/null | grep "S0ixStandby:")
-[ -z "$KL" ] && KL=$(log show --last 30m --style compact --predicate 'eventMessage CONTAINS "S0ixStandby:"' 2>/dev/null | grep -v kernelmanager | grep "S0ixStandby:")
+# Only the kext's own lines ("S0ixStandby: ..."): the app's process name also
+# shows up in WindowServer focus lines ("S0ixStandby:0x0-...").
+KL=$(dmesg 2>/dev/null | grep "S0ixStandby: ")
+[ -z "$KL" ] && KL=$(log show --last 30m --style compact --predicate 'processID == 0 AND eventMessage CONTAINS "S0ixStandby: "' 2>/dev/null | grep -v kernelmanager | grep "S0ixStandby: ")
 if [ -n "$KL" ]; then echo "$KL" | tail -20
 elif [ "$(id -u)" -ne 0 ]; then echo "  (none: run with sudo for dmesg)"
 else echo "  (no S0ixStandby lines in dmesg or the last 30 min; most appear only with -s0ixdbg)"; fi

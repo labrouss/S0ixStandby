@@ -29,6 +29,9 @@ final class AppModel: ObservableObject {
     @Published private(set) var suggestError: String?
     @Published private(set) var history: [SleepRecord] = HistoryStore.load()
     @Published private(set) var setup = Setup()
+    /// Every property the kext publishes (Details pane).
+    @Published private(set) var props: [String: Any] = [:]
+    @Published private(set) var gpuHook = "not reported"
     @Published private(set) var sinceBoot: SinceBoot?
     @Published private(set) var refreshing = false
     @Published private(set) var lastRefresh: Date?
@@ -145,6 +148,8 @@ final class AppModel: ObservableObject {
         var summary: SleepSummary
         var suggest: SuggestOutput?
         var suggestError: String?
+        var props: [String: Any]
+        var gpuHook: String
         var setup: Setup
         var sinceBoot: SinceBoot?
     }
@@ -175,6 +180,8 @@ final class AppModel: ObservableObject {
         return Collected(summary: summary,
                          suggest: sg.output,
                          suggestError: sg.error,
+                         props: k.props,
+                         gpuHook: DetailSections.whateverXeHook(),
                          setup: setup,
                          sinceBoot: SinceBoot.read())
     }
@@ -184,6 +191,8 @@ final class AppModel: ObservableObject {
         suggestions = c.suggest?.suggestions ?? []
         alreadySet = c.suggest?.alreadySet ?? []
         suggestError = c.suggestError
+        props = c.props
+        gpuHook = c.gpuHook
         setup = c.setup
         sinceBoot = c.sinceBoot
         lastRefresh = Date()

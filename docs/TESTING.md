@@ -250,6 +250,25 @@ The wake reason can also mislead: after any wake that latched the EC GPE
 `due to LID/` with the lid open. `Last wake source` (the latched GPEs) is the
 reliable part.
 
+## Troubleshooting
+
+**Sleep hangs before Deep Idle** (screen off, fan on, `Failure during sleep:
+… Some drivers failed to handle setPowerState` after the reboot; a fan that
+keeps running for a minute or so after a normal sleep is not this): that is a
+driver failing to power down, before S0ixStandby's part runs; it usually
+happens with a fake `_S3` too. To find it, boot once with `io=0x800 keepsyms=1`:
+XNU then panics when a driver's `setPowerState` times out, and the panic
+report (which survives the forced reboot) names the driver. No panic at all
+means a CPU froze outright (often an NVMe/PCIe hang). Also check
+`PKG_CST_CONFIG_CONTROL` in `macos/s0ix-status.sh`: a limit below C10 (e.g.
+`C0/C1`, set by the firmware's C-state option) prevents any real standby.
+
+**Logs:** the kext keeps its last 40 lines in the `Recent log` property
+(`s0ix-status.sh` shows them; `-s0ixdbg` adds the per-sleep detail). It also
+calls IOLog, but on macOS 26 that output didn't reach `dmesg` or the unified log.
+After a forced power-off the newest entries are usually lost (the log is
+written in batches); the kext's ioreg properties reset with the reboot.
+
 ## Wake failure protocol
 
 For every sleep test, especially long ones (30 min+), note the answers below.
