@@ -1,7 +1,7 @@
 # Status and roadmap
 
 Where S0ixStandby stands, what is waiting on test results, and where it goes
-next. Updated with each release; as of **0.8.0 (2026-12-09)**. Details per
+next. Updated with each release; as of **0.8.1 (2026-12-09)**. Details per
 machine are in the README platform table, the measurements in
 [FINDINGS](FINDINGS.md).
 
@@ -49,7 +49,7 @@ machine are in the README platform table, the measurements in
 | Version | Candidate | Why |
 |---|---|---|
 | 0.7.x | Dell power LED table as a per-machine example | once the source is in (#9) |
-| 0.8.x | App: History (sleeps, dark wakes and drain over days), "Generate SSDT" for the lid / power-button table, start at login | from the mockup; History needs the app to keep its own log |
+| 0.8.x | App: "Generate SSDT" for the lid / power-button table, start at login; README restructure (SETUP, PLATFORMS, LIMITATIONS docs) | History came in 0.8.1 |
 | **0.9.0** | **BIOS LPM requirement check in the kext**: read the substate requirement table and name the *required* bits still missing at the halt | replaces the rough blocker list; this comparison found the Latitude 5540's last blockers ([FINDINGS §17](FINDINGS.md)) |
 | **0.9.0** | `s0ix-suggest` (and so the app) driven by those required bits | suggestions only for real blockers |
 | later | EC query filter at the wake action, opt-in | dark wakes from EC battery notifications (#7) |

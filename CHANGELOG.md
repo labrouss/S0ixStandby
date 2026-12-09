@@ -1,6 +1,23 @@
 # Changelog
 
-## 0.8.0 (unreleased)
+## 0.8.1 (unreleased)
+
+App, from the first test on the HP 840 G8:
+- **Last sleep** laid out as in the mockup: SLP_S0, PC10, CC7 and **dark
+  wakes** tiles; a **Low-power substates** panel (S0i2.0 / S0i3.0 bar,
+  display, GPU, Wi-Fi, audio, ISH, HPET, PCH blocks still on); **What to try
+  next** next to it; **Recent sleeps** below.
+- New **History**: the app records each sleep two minutes after the wake
+  (`~/Library/Application Support/S0ixStandby/history.json`, last 500):
+  start, length, AC or battery, dark wakes (pmset), SLP_S0 over the whole
+  sleep (the kext's total residency before and after, so every Deep Idle
+  stretch counts), deepest substate, wake source, and drain %/h for battery
+  sleeps of an hour or more (battery read before the sleep and after the
+  gauge has refreshed). Charts of SLP_S0 per sleep and drain; a table;
+  "Clear history". Only sleeps taken while the app runs.
+- When `s0ix-suggest.sh` fails, the app shows why instead of an empty list.
+
+## 0.8.0 (2026-12-09)
 
 - New **menu bar app** (`app/`, SwiftUI, macOS 13+): the last sleep at a
   glance (status icon; SLP_S0, PC10, CC7, S0i2.0 / S0i3.0, wake source,

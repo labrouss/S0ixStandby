@@ -49,15 +49,23 @@ enum Scripts {
         return candidates.first { FileManager.default.fileExists(atPath: $0.appendingPathComponent("s0ix-suggest.sh").path) }
     }
 
-    static func suggest(network: Bool) -> SuggestOutput? {
-        guard let dir = directory else { return nil }
+    /// The suggestions, or why there are none.
+    static func suggest(network: Bool) -> (output: SuggestOutput?, error: String?) {
+        guard let dir = directory else { return (nil, "The S0ixStandby scripts weren't found.") }
         let env = network ? [:] : ["S0IX_NO_NET": "1"]
         let r = Shell.run("/bin/bash", [dir.appendingPathComponent("s0ix-suggest.sh").path, "--json"],
                           environment: env, timeout: 60)
         // The JSON is the last line; anything before it is noise from a tool.
         guard let line = r.output.split(separator: "\n").last(where: { $0.hasPrefix("{") }),
-              let data = String(line).data(using: .utf8) else { return nil }
-        return try? JSONDecoder().decode(SuggestOutput.self, from: data)
+              let data = String(line).data(using: .utf8) else {
+            return (nil, "s0ix-suggest.sh gave no result (exit \(r.status)): "
+                    + String(r.output.suffix(300)).trimmingCharacters(in: .whitespacesAndNewlines))
+        }
+        do {
+            return (try JSONDecoder().decode(SuggestOutput.self, from: data), nil)
+        } catch {
+            return (nil, "s0ix-suggest.sh output couldn't be read: \(error.localizedDescription)")
+        }
     }
 
     /// s0ix-status.sh output, redacted for a GitHub issue. Without root the

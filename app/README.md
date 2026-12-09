@@ -7,7 +7,8 @@ sleep and what to try next. Read-only, no root, macOS 13 or newer.
 |---|---|
 | Menu bar icon | the last sleep at a glance: filled moon = SLP_S0 reached, outline = PC10 only, triangle = shallow |
 | Dropdown | SLP_S0 / PC10 / CC7, the S0i2.0 / S0i3.0 split, wake source, display and GPU, the first two suggestions |
-| Last sleep | the same, larger, with the PCH blocks still on at the halt |
+| Last sleep | SLP_S0, PC10, CC7, dark wakes; low-power substates and device states; what to try next; recent sleeps |
+| History | each sleep taken while the app runs: length, AC / battery, dark wakes, SLP_S0 over the whole sleep, deepest substate, drain %/h; charts and a table |
 | What to try next | every suggestion and the S0ixStandby flags already set |
 | Setup check | kext / app / scripts, Deep Idle, CPU model, blocker map, `_DSM`, LPIT, HPET, power button, Wi-Fi driver, boot-args this boot vs NVRAM |
 | Report for GitHub | `s0ix-status.sh` with UUIDs, kernel addresses, user and computer name and serials removed, ready to paste |

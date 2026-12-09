@@ -26,6 +26,8 @@ final class AppModel: ObservableObject {
     @Published private(set) var summary = SleepSummary()
     @Published private(set) var suggestions: [Suggestion] = []
     @Published private(set) var alreadySet: [String] = []
+    @Published private(set) var suggestError: String?
+    @Published private(set) var history: [SleepRecord] = HistoryStore.load()
     @Published private(set) var setup = Setup()
     @Published private(set) var sinceBoot: SinceBoot?
     @Published private(set) var refreshing = false
@@ -40,13 +42,31 @@ final class AppModel: ObservableObject {
     var checkLatestRelease: Bool { UserDefaults.standard.bool(forKey: Self.checkLatestKey) }
 
     private var timer: Timer?
+    private var pending: PendingSleep?
+    private var lastWake: Date?
 
     init() {
-        NSWorkspace.shared.notificationCenter.addObserver(
-            forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+        let center = NSWorkspace.shared.notificationCenter
+        center.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [weak self] _ in
+            // Read now, while the machine is still awake: the start of the
+            // History record (SLP_S0 counter, battery).
+            let k = KextReader.read()
+            let b = Battery.read()
+            let p = PendingSleep(start: Date(), totalResidencyUs: k.number("Total residency us"),
+                                 battery: b?.percent, onAC: b?.onAC ?? true)
+            Task { @MainActor in self?.sleepStarting(p) }
+        }
+        center.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+            let woke = Date()
+            Task { @MainActor in self?.lastWake = woke }
             // Give the kext a moment to publish the wake's figures.
             DispatchQueue.main.asyncAfter(deadline: .now() + 8) {
                 Task { @MainActor in self?.refresh() }
+            }
+            // The battery gauge refreshes about once a minute: record the
+            // sleep two minutes after the wake.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 120) {
+                Task { @MainActor in self?.recordSleep(woke: woke) }
             }
         }
         timer = Timer.scheduledTimer(withTimeInterval: 120, repeats: true) { [weak self] _ in
@@ -76,6 +96,31 @@ final class AppModel: ObservableObject {
         }
     }
 
+    var lastRecord: SleepRecord? { history.last }
+
+    private func sleepStarting(_ p: PendingSleep) {
+        // Asleep again before the last sleep was recorded: record it now.
+        if let w = lastWake, let old = pending, old.start < w { recordSleep(woke: w) }
+        pending = p
+    }
+
+    private func recordSleep(woke: Date) {
+        guard let p = pending, p.start < woke else { return }
+        pending = nil
+        Task.detached(priority: .utility) {
+            let r = HistoryStore.finish(p, end: woke)
+            await MainActor.run {
+                self.history.append(r)
+                HistoryStore.save(self.history)
+            }
+        }
+    }
+
+    func clearHistory() {
+        history = []
+        HistoryStore.save([])
+    }
+
     func makeReport() {
         guard !makingReport else { return }
         makingReport = true
@@ -99,6 +144,7 @@ final class AppModel: ObservableObject {
     private struct Collected {
         var summary: SleepSummary
         var suggest: SuggestOutput?
+        var suggestError: String?
         var setup: Setup
         var sinceBoot: SinceBoot?
     }
@@ -125,8 +171,10 @@ final class AppModel: ObservableObject {
         setup.powerButton = k.string("Power button")
         setup.blockerMap = k.string("SLP_S0 blocker report")
 
+        let sg = Scripts.suggest(network: network)
         return Collected(summary: summary,
-                         suggest: Scripts.suggest(network: network),
+                         suggest: sg.output,
+                         suggestError: sg.error,
                          setup: setup,
                          sinceBoot: SinceBoot.read())
     }
@@ -135,6 +183,7 @@ final class AppModel: ObservableObject {
         summary = c.summary
         suggestions = c.suggest?.suggestions ?? []
         alreadySet = c.suggest?.alreadySet ?? []
+        suggestError = c.suggestError
         setup = c.setup
         sinceBoot = c.sinceBoot
         lastRefresh = Date()

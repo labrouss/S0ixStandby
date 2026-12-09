@@ -1,9 +1,11 @@
 import AppKit
+import Charts
 import SwiftUI
 
 extension AppModel {
     enum Pane: String, CaseIterable, Identifiable {
         case lastSleep = "Last sleep"
+        case history = "History"
         case suggestions = "What to try next"
         case setup = "Setup check"
         case report = "Report for GitHub"
@@ -13,6 +15,7 @@ extension AppModel {
         var symbol: String {
             switch self {
             case .lastSleep: return "moon.zzz"
+            case .history: return "chart.bar"
             case .suggestions: return "lightbulb"
             case .setup: return "checklist"
             case .report: return "doc.text"
@@ -48,13 +51,14 @@ struct MainWindow: View {
                 Group {
                     switch model.section ?? .lastSleep {
                     case .lastSleep: LastSleepView()
+                    case .history: HistoryView()
                     case .suggestions: SuggestionsView()
                     case .setup: SetupView()
                     case .report: ReportView()
                     }
                 }
                 .padding(24)
-                .frame(maxWidth: 900, alignment: .leading)
+                .frame(maxWidth: 1000, alignment: .leading)
             }
             .toolbar {
                 ToolbarItem {
@@ -74,28 +78,38 @@ struct LastSleepView: View {
     var body: some View {
         let s = model.summary
         VStack(alignment: .leading, spacing: 20) {
-            Text("Last sleep").font(.largeTitle.bold())
-            StatusCard(summary: s, sinceBoot: model.sinceBoot, large: true)
+            HStack(alignment: .firstTextBaseline) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Last sleep").font(.largeTitle.bold())
+                    if !subtitle.isEmpty {
+                        Text(subtitle).foregroundStyle(.secondary)
+                    }
+                }
+                Spacer()
+                StatusPill(level: s.level, text: s.headline)
+            }
 
             if s.level != .none {
-                GroupBox("Details") {
-                    VStack(spacing: 6) {
-                        InfoRow(label: "Woke by", value: s.wake)
-                        InfoRow(label: "Display at sleep", value: s.display)
-                        InfoRow(label: "GPU", value: s.gpu)
-                        InfoRow(label: "S0i2.0 / S0i3.0", value: substates(s))
-                        InfoRow(label: "Sleeps counted by the kext", value: s.sleepCount.map { String($0) })
-                        InfoRow(label: "PCH blocks still on at the halt",
-                                value: s.stillOn.isEmpty ? "none" : s.stillOn.joined(separator: ", "))
-                    }
-                    .padding(6)
+                HStack(spacing: 12) {
+                    MetricTile(label: "SLP_S0", value: slpS0Text, large: true)
+                    MetricTile(label: "Package PC10", value: s.pc10.map { "\($0) %" } ?? "–", large: true)
+                    MetricTile(label: "Core CC7", value: s.cc7.map { "\($0) %" } ?? "–", large: true)
+                    MetricTile(label: darkWakesLabel, value: darkWakesText, large: true)
                 }
+
+                HStack(alignment: .top, spacing: 16) {
+                    SubstatesPanel(summary: s)
+                        .frame(minWidth: 320, maxWidth: .infinity)
+                    SuggestionsPanel(limit: 3)
+                        .frame(minWidth: 260, maxWidth: .infinity)
+                }
+            } else {
+                StatusCard(summary: s, sinceBoot: model.sinceBoot, large: true)
+                SuggestionsPanel(limit: 3)
             }
 
-            if !model.suggestions.isEmpty {
-                Text("What to try next").font(.title3.bold())
-                ForEach(model.suggestions) { SuggestionCard(suggestion: $0) }
-            }
+            RecentSleepsPanel(records: Array(model.history.suffix(5).reversed()))
+
             if let t = model.lastRefresh {
                 Text("Updated \(t.formatted(date: .omitted, time: .shortened))")
                     .font(.caption).foregroundStyle(.secondary)
@@ -103,11 +117,244 @@ struct LastSleepView: View {
         }
     }
 
-    private func substates(_ s: SleepSummary) -> String? {
-        guard s.s0i2 != nil || s.s0i3 != nil else { return nil }
-        var t = String(format: "%.1f s / %.1f s", s.s0i2 ?? 0, s.s0i3 ?? 0)
-        if let en = s.lpmEnable { t += String(format: " (LPM_EN 0x%x)", en) }
-        return t
+    private var subtitle: String {
+        var parts: [String] = []
+        if let r = model.lastRecord {
+            parts.append((r.onAC ? "On AC" : "On battery") + " · " + SleepSummary.duration(r.hours * 3600))
+        } else if !model.summary.detail.isEmpty {
+            parts.append(model.summary.detail)
+        }
+        if let w = model.summary.wake { parts.append("woke by " + w) }
+        return parts.joined(separator: " · ")
+    }
+
+    /// The whole sleep's SLP_S0 when the app recorded it, else the kext's
+    /// last Deep Idle stretch.
+    private var slpS0Text: String {
+        if let r = model.lastRecord, let p = r.slpS0Percent { return String(format: "%.1f %%", p) }
+        return model.summary.slpS0Percent.map { String(format: "%.1f %%", $0) } ?? "–"
+    }
+
+    private var darkWakesLabel: String {
+        model.lastRecord?.darkWakes != nil ? "Dark wakes (last sleep)" : "Dark wakes (since boot)"
+    }
+
+    private var darkWakesText: String {
+        if let n = model.lastRecord?.darkWakes { return "\(n)" }
+        return model.sinceBoot.map { "\($0.darkWakes)" } ?? "–"
+    }
+}
+
+struct StatusPill: View {
+    let level: SleepSummary.Level
+    let text: String
+
+    var body: some View {
+        let tint = Theme.color(for: level)
+        HStack(spacing: 6) {
+            Circle().fill(tint).frame(width: 8, height: 8)
+            Text(text).font(.callout.weight(.semibold))
+        }
+        .padding(.horizontal, 12).padding(.vertical, 6)
+        .background(Capsule().fill(tint.opacity(0.12)))
+        .overlay(Capsule().strokeBorder(tint.opacity(0.4)))
+    }
+}
+
+struct SubstatesPanel: View {
+    let summary: SleepSummary
+
+    var body: some View {
+        GroupBox {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Low-power substates").font(.headline)
+                if let shares = summary.substateShares {
+                    SubstateBar(s0i2: shares.s0i2, s0i3: shares.s0i3)
+                } else {
+                    Text("No LPM substate figures (this PCH has none, or no sleep yet).")
+                        .font(.callout).foregroundStyle(.secondary)
+                }
+                Grid(alignment: .leading, horizontalSpacing: 24, verticalSpacing: 6) {
+                    GridRow {
+                        InfoRow(label: "Display at sleep", value: summary.display)
+                        InfoRow(label: "GPU", value: summary.gpu)
+                    }
+                    GridRow {
+                        InfoRow(label: "Wi-Fi", value: summary.wifi ?? "not managed")
+                        InfoRow(label: "Audio (HDA)", value: summary.audio ?? "not managed")
+                    }
+                    GridRow {
+                        InfoRow(label: "ISH", value: summary.ish ?? "not managed")
+                        InfoRow(label: "HPET fix", value: summary.hpet)
+                    }
+                }
+                Divider()
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("PCH blocks still on at the halt").font(.caption).foregroundStyle(.secondary)
+                    Text(summary.stillOn.isEmpty ? "none" : summary.stillOn.joined(separator: ", "))
+                        .font(.system(.callout, design: .monospaced))
+                    if !summary.stillOn.isEmpty && summary.level == .deep {
+                        Text("SLP_S0 was reached, so they didn't block it.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .padding(6)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
+struct SuggestionsPanel: View {
+    @EnvironmentObject private var model: AppModel
+    let limit: Int
+
+    var body: some View {
+        GroupBox {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("What to try next").font(.headline)
+                if let e = model.suggestError {
+                    Label(e, systemImage: "exclamationmark.triangle")
+                        .font(.callout).foregroundStyle(Theme.warn)
+                        .textSelection(.enabled)
+                } else if model.suggestions.isEmpty {
+                    Label("Nothing to suggest: CPU, package and SLP_S0 look fine.", systemImage: "checkmark.circle")
+                        .font(.callout).foregroundStyle(Theme.good)
+                } else {
+                    ForEach(model.suggestions.prefix(limit)) { SuggestionCard(suggestion: $0, compact: true) }
+                    if model.suggestions.count > limit {
+                        Button("All \(model.suggestions.count) suggestions") { model.section = .suggestions }
+                            .buttonStyle(.link)
+                    }
+                }
+                if !model.alreadySet.isEmpty {
+                    Text("Already set: " + model.alreadySet.joined(separator: ", "))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            .padding(6)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
+struct RecentSleepsPanel: View {
+    @EnvironmentObject private var model: AppModel
+    let records: [SleepRecord]
+
+    var body: some View {
+        GroupBox {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Text("Recent sleeps").font(.headline)
+                    Spacer()
+                    if !model.history.isEmpty {
+                        Button("History") { model.section = .history }.buttonStyle(.link)
+                    }
+                }
+                if records.isEmpty {
+                    Text("Fills as the machine sleeps with the app running: each sleep is recorded two minutes after the wake.")
+                        .font(.callout).foregroundStyle(.secondary)
+                } else {
+                    SleepTable(records: records)
+                }
+            }
+            .padding(6)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
+/// A plain grid table (works the same in a ScrollView and in dark mode).
+struct SleepTable: View {
+    let records: [SleepRecord]
+
+    var body: some View {
+        Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 6) {
+            GridRow {
+                ForEach(["Started", "Length", "Power", "Deepest", "SLP_S0", "Dark wakes", "Drain"], id: \.self) {
+                    Text($0).font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            Divider().gridCellUnsizedAxes(.horizontal)
+            ForEach(records) { r in
+                GridRow {
+                    Text(r.start.formatted(date: .abbreviated, time: .shortened))
+                    Text(SleepSummary.duration(r.hours * 3600))
+                    Text(r.onAC ? "AC" : "Battery")
+                    Text(r.deepest)
+                    Text(r.slpS0Percent.map { String(format: "%.1f %%", $0) } ?? "–")
+                    Text(r.darkWakes.map { "\($0)" } ?? "–")
+                    Text(r.drainPerHour.map { String(format: "%.2f %%/h", $0) } ?? (r.onAC ? "on AC" : "–"))
+                }
+                .font(.callout.monospacedDigit())
+            }
+        }
+    }
+}
+
+struct HistoryView: View {
+    @EnvironmentObject private var model: AppModel
+    @State private var confirmClear = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("History").font(.largeTitle.bold())
+            Text("Sleeps taken while the app was running. SLP_S0 covers the whole sleep, dark wakes included. Drain is shown for sleeps of an hour or more on battery.")
+                .foregroundStyle(.secondary)
+
+            if model.history.isEmpty {
+                GroupBox {
+                    Text("No sleeps recorded yet. Each sleep is recorded two minutes after the wake.")
+                        .foregroundStyle(.secondary).padding(6)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            } else {
+                GroupBox {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("SLP_S0 per sleep").font(.headline)
+                        Chart(model.history.suffix(30)) { r in
+                            BarMark(x: .value("Sleep", r.start), y: .value("SLP_S0 %", r.slpS0Percent ?? 0))
+                                .foregroundStyle(r.onAC ? Theme.s0i2 : Theme.s0i3)
+                        }
+                        .chartYScale(domain: 0...100)
+                        .frame(height: 180)
+                        HStack(spacing: 16) {
+                            Label("on battery", systemImage: "square.fill").foregroundStyle(Theme.s0i3)
+                            Label("on AC", systemImage: "square.fill").foregroundStyle(Theme.s0i2)
+                        }
+                        .font(.caption)
+                    }
+                    .padding(6)
+                }
+
+                let drains = model.history.filter { $0.drainPerHour != nil }
+                if !drains.isEmpty {
+                    GroupBox {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("Battery drain (%/h)").font(.headline)
+                            Chart(drains.suffix(30)) { r in
+                                LineMark(x: .value("Sleep", r.start), y: .value("%/h", r.drainPerHour ?? 0))
+                                PointMark(x: .value("Sleep", r.start), y: .value("%/h", r.drainPerHour ?? 0))
+                            }
+                            .frame(height: 160)
+                        }
+                        .padding(6)
+                    }
+                }
+
+                GroupBox {
+                    SleepTable(records: Array(model.history.reversed()))
+                        .padding(6)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+
+                Button("Clear history…") { confirmClear = true }
+                    .confirmationDialog("Clear all recorded sleeps?", isPresented: $confirmClear) {
+                        Button("Clear", role: .destructive) { model.clearHistory() }
+                    }
+            }
+        }
     }
 }
 
@@ -119,7 +366,10 @@ struct SuggestionsView: View {
             Text("What to try next").font(.largeTitle.bold())
             Text("Hints from what worked on other machines, not a verdict. Change one thing at a time, then sleep and check again.")
                 .foregroundStyle(.secondary)
-            if model.suggestions.isEmpty {
+            if let e = model.suggestError {
+                Label(e, systemImage: "exclamationmark.triangle")
+                    .foregroundStyle(Theme.warn).textSelection(.enabled)
+            } else if model.suggestions.isEmpty {
                 Label("Nothing to suggest: CPU, package and SLP_S0 look fine.", systemImage: "checkmark.circle")
                     .foregroundStyle(Theme.good)
             } else {

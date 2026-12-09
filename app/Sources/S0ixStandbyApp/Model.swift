@@ -25,6 +25,11 @@ struct SleepSummary {
     var gpu: String?
     var stillOn: [String] = []
     var sleepCount: Int?
+    /// Short device states at the sleep; nil when the kext doesn't manage it.
+    var wifi: String?
+    var audio: String?
+    var ish: String?
+    var hpet: String?
 
     /// S0i2.0 / S0i3.0 shares of the sleep, for the bar.
     var substateShares: (s0i2: Double, s0i3: Double)? {
@@ -62,6 +67,20 @@ struct SleepSummary {
         s.wake = k.string("Last wake source")
         s.gpu = k.string("GPU state after sleep")
         s.stillOn = k.strings("Last SLP_S0 blockers at halt")
+        if let w = k.string("Wi-Fi PCI power state") {
+            s.wifi = w.contains("at sleep action D3") ? "D3" : (Shell.match(#"at sleep action (D[0-3])"#, in: w)?[1] ?? "?")
+        }
+        if let h = k.string("HDA PCI power state") {
+            s.audio = h.contains("D3(") ? "D3" + (h.contains("PGCTL") ? ", gated" : "") : "on"
+        }
+        if let i = k.string("ISH PCI power state") {
+            s.ish = i.contains("suspend ack") ? "suspended" : "not suspended"
+        } else if let i = k.string("ISH PCI PM"), i.localizedCaseInsensitiveContains("pending") {
+            s.ish = "not ready yet"
+        }
+        if let h = k.string("HPET comparator fix") {
+            s.hpet = h.hasPrefix("on") ? "on" : (h.hasPrefix("off") ? "off" : "–")
+        }
         if let d = k.string("Display power at sleep") {
             let dc9 = d.contains("DC9")
             let w1 = Shell.match(#"PWR_WELL_CTL1 (0x[0-9a-fA-F]+)"#, in: d)?[1] ?? "?"
