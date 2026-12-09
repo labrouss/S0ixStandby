@@ -1,0 +1,44 @@
+# S0ixStandby app
+
+A menu bar app that shows what the S0ixStandby kext measured in the last
+sleep and what to try next. Read-only, no root, macOS 13 or newer.
+
+| Where | Shows |
+|---|---|
+| Menu bar icon | the last sleep at a glance: filled moon = SLP_S0 reached, outline = PC10 only, triangle = shallow |
+| Dropdown | SLP_S0 / PC10 / CC7, the S0i2.0 / S0i3.0 split, wake source, display and GPU, the first two suggestions |
+| Last sleep | the same, larger, with the PCH blocks still on at the halt |
+| What to try next | every suggestion and the S0ixStandby flags already set |
+| Setup check | kext / app / scripts, Deep Idle, CPU model, blocker map, `_DSM`, LPIT, HPET, power button, Wi-Fi driver, boot-args this boot vs NVRAM |
+| Report for GitHub | `s0ix-status.sh` with UUIDs, kernel addresses, user and computer name and serials removed, ready to paste |
+
+It refreshes every 2 minutes, after each wake and on demand.
+
+## How it works
+
+- The figures come straight from the kext's IORegistry properties, as in
+  `s0ix-status.sh`.
+- The suggestions come from `macos/s0ix-suggest.sh --json`, shipped inside
+  the app: the script is the single rules engine, so the app and the terminal
+  always say the same thing.
+- The GitHub "newer release" check is off by default (Setup check has the
+  switch); when on, it is one request to api.github.com at each refresh.
+- Dark mode follows macOS: system colors everywhere, plus five status colors
+  with a light and a dark shade (`Theme.swift`).
+
+## Install
+
+From the release: `S0ixStandby-<version>.pkg` installs the app in
+`/Applications` and the scripts in `/Library/Application Support/S0ixStandby`.
+It does **not** install or change the kext, the SSDTs or the EFI.
+
+The app and package are ad-hoc signed, not notarized: on first open macOS
+says it can't check the developer. Open it once, then allow it in System
+Settings → Privacy & Security → "Open Anyway". To start it at login: System
+Settings → General → Login Items.
+
+## Build
+
+Only in CI (`.github/workflows/build.yml`, job `app`): `app/build.sh` builds
+a universal binary with SwiftPM, assembles the bundle, signs it ad hoc, and
+makes the zip and the `.pkg`.

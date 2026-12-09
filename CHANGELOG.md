@@ -1,6 +1,25 @@
 # Changelog
 
-## 0.7.3 (unreleased)
+## 0.8.0 (unreleased)
+
+- New **menu bar app** (`app/`, SwiftUI, macOS 13+): the last sleep at a
+  glance (status icon; SLP_S0, PC10, CC7, S0i2.0 / S0i3.0, wake source,
+  display, GPU, sleeps and dark wakes since boot), what to try next, a setup
+  check (versions, Deep Idle, CPU model, blocker map, `_DSM`, LPIT, HPET,
+  power button, Wi-Fi driver, boot-args this boot vs NVRAM) and a report for
+  GitHub with UUIDs, kernel addresses, user and computer name and serials
+  removed. Read-only, no root. Dark mode follows macOS. Refreshes every
+  2 min and after each wake. The GitHub release check is opt-in.
+- **Installer package** `S0ixStandby-<version>.pkg`: the app in
+  `/Applications`, the scripts in `/Library/Application Support/S0ixStandby`.
+  It doesn't install the kext or touch the EFI. Ad-hoc signed, not notarized.
+- `s0ix-suggest.sh --json`: the app's rules engine (the app adds no rules of
+  its own); every exit goes through one place, text output unchanged.
+- CI: new `app` job (macos-15) builds the universal app, the zip and the
+  package, checks the payload and that `--json` parses; the release waits
+  for it and attaches both.
+
+## 0.7.3 (2026-12-09)
 
 - `s0ix-suggest.sh`:
   - Versions first: the loaded kext against these scripts (`VERSION`), and

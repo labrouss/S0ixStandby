@@ -56,6 +56,15 @@ a sleep/wake sequence diagram.
 | `DeepIdleInputWake.kext` | Optional Lilu companion plugin (agostino64, based on rodgod-rr's Dell G15 work): wake from Deep Idle with the internal **PS/2 keyboard** (VoodooPS2) or an **I2C-HID trackpad** (VoodooI2C), which signal through IOAPIC interrupts that macOS masks for the halt; from 1.1 the first key or click wakes fully instead of to a dark wake (agostino64, #21). Separate kext; S0ixStandby itself stays plain IOKit. See [DeepIdleInputWake](DeepIdleInputWake/README.md) |
 | `S0ixStandby.kext` | Plain IOKit (no Lilu). Matches `PNP0D80`; calls the LPS0 `_DSM` (Intel / Microsoft / AMD) display-off + entry before the CPUs halt and exit + display-on after wake; resets an Intel Gen11/12 iGPU at wake if it kept its state; measures every sleep (SLP_S0 counter from ACPI LPIT, C-state MSRs, PCH power gating) |
 
+## Menu bar app (0.8.0)
+
+`S0ixStandby-<version>.pkg` from the release installs a small menu bar app:
+the last sleep at a glance (SLP_S0, PC10, S0i2.0 / S0i3.0, wake source), what
+to try next (the same hints as `s0ix-suggest.sh`), a setup check, and a
+redacted report to paste into an issue. Read-only, no root, macOS 13+. It
+doesn't touch the kext or the EFI. Ad-hoc signed: allow it once in System
+Settings → Privacy & Security. Details: [app/README.md](app/README.md).
+
 ## Install (USB-stick EFI first)
 
 1. `SSDT-DEEPIDLE.aml` → `EFI/OC/ACPI/` and `ACPI > Add`.
@@ -251,6 +260,7 @@ make DEBUG=1  # build/Debug/S0ixStandby.kext
 
 | File | Contents |
 |---|---|
+| [app/README.md](app/README.md) | The menu bar app: what it shows, how it gets it, install |
 | [docs/STATUS.md](docs/STATUS.md) | **Status and roadmap:** platforms and results, what's waiting on tests, what's next |
 | [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md) | **Start here:** what the SSDT and the kext do, sleep/wake sequence, reports, boot-args |
 | [docs/FINDINGS.md](docs/FINDINGS.md) | Everything measured so far (S3 failure, Linux S0ix, Deep Idle, blockers, the WhateverXe wake fix §9, real SLP_S0 §14, S0i3.0 §15, itlwm and CNVi §16) |

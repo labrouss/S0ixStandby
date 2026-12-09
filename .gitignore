@@ -26,3 +26,7 @@ sleep-loop-*.log
 s0ix-test-*.log
 s0ix-stall-*.txt
 tools/pmtel
+
+# Swift package build (app/)
+.build/
+.swiftpm/

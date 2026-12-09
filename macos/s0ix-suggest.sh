@@ -4,7 +4,9 @@
 # kexts and the PCI devices. Read-only. Also run at the end of s0ix-status.sh.
 # Every line is a hint from what worked on other machines (README, FINDINGS),
 # not a verdict: test one change at a time.
-#   ./macos/s0ix-suggest.sh
+#   ./macos/s0ix-suggest.sh           text
+#   ./macos/s0ix-suggest.sh --json    JSON for the S0ixStandby app:
+#     {"suggestions":[{"id":1,"text":"…","more":["…"]}],"already_set":["…"]}
 # Offline / testing: S0IX_IOREG=<ioreg -rd1 -c S0ixStandby -w0 output>,
 # S0IX_PCI=<ioreg -rc IOPCIDevice -w0 -d1 -l output>, S0IX_BOOTARGS="...",
 # S0IX_KEXTS=<kextstat output>, S0IX_NVRAM="..." (nvram boot-args),
@@ -22,14 +24,40 @@ BA=${S0IX_BOOTARGS-$(sysctl -n kern.bootargs 2>/dev/null)}
 NV=${S0IX_NVRAM-$(nvram boot-args 2>/dev/null | cut -f2-)}
 if [ -n "${S0IX_KEXTS:-}" ]; then KX=$(cat "$S0IX_KEXTS"); else KX=$(kextstat 2>/dev/null || kmutil showloaded 2>/dev/null); fi
 
-N=0
-say() { N=$((N + 1)); printf '%2d. %s\n' "$N" "$1"; shift; for l in "$@"; do printf '    %s\n' "$l"; done; }
+JSON=0; [ "${1:-}" = "--json" ] && JSON=1
+N=0; ITEMS=()
+jesc() { local s=$1; s=${s//\\/\\\\}; s=${s//\"/\\\"}; s=${s//$'\t'/\\t}; printf '%s' "$s"; }
+say() {
+	N=$((N + 1))
+	if [ $JSON -eq 1 ]; then
+		local first=$1 more="" l; shift
+		for l in "$@"; do more="$more${more:+,}\"$(jesc "$l")\""; done
+		ITEMS+=("{\"id\":$N,\"text\":\"$(jesc "$first")\",\"more\":[$more]}")
+	else
+		printf '%2d. %s\n' "$N" "$1"; shift; for l in "$@"; do printf '    %s\n' "$l"; done
+	fi
+}
+# Print the result and stop (every exit goes through here).
+finish() {
+	local set
+	set=$(printf '%s\n' ${BA:-} | grep -E '^-?s0ix' | tr '\n' ' ')
+	if [ $JSON -eq 1 ]; then
+		local a="" f
+		for f in $set; do a="$a${a:+,}\"$(jesc "$f")\""; done
+		local IFS=,
+		printf '{"suggestions":[%s],"already_set":[%s]}\n' "${ITEMS[*]}" "$a"
+	else
+		[ $N -eq 0 ] && echo " (nothing to suggest: CPU, package and SLP_S0 look fine)"
+		[ -n "${set// /}" ] && echo "Already set this boot (not suggested again): ${set% }"
+	fi
+	exit 0
+}
 prop() { printf '%s\n' "$P" | grep -m1 "\"$1\" = " | sed -E 's/^[^=]*= //; s/^"//; s/"$//'; }
 arg() { printf ' %s ' "$BA" | grep -q -- " $1[ =]"; }       # boot-arg present?
 kext() { printf '%s\n' "$KX" | grep -qiE "$1"; }
 num() { printf '%s' "$1" | grep -oE "\"$2\"=[0-9]+" | grep -oE '[0-9]+$'; }
 
-echo "== Suggestions (hints from other machines, not a verdict; one change at a time)"
+[ $JSON -eq 0 ] && echo "== Suggestions (hints from other machines, not a verdict; one change at a time)"
 
 # --- Versions: loaded kext, these scripts, latest release ----------------------
 vnum() { printf '%s' "$1" | grep -oE '^v?[0-9]+(\.[0-9]+)*' | sed 's/^v//'; }   # 0.7.2-3-gabc -> 0.7.2
@@ -53,7 +81,7 @@ fi
 if [ -n "$KV" ] && [ -n "$LV" ] && [ "$(vcmp "$KV" "$LV")" = "-1" ]; then
 	say "S0ixStandby $LV is out (this machine runs $KV): https://github.com/labrouss/S0ixStandby/releases"
 fi
-if [ -z "$P" ]; then say "S0ixStandby isn't loaded: check the kext is in config.plist and that a PNP0D80 device exists (ioreg -c S0ixStandby empty → SSDT-PEPFWD)."; exit 0; fi
+if [ -z "$P" ]; then say "S0ixStandby isn't loaded: check the kext is in config.plist and that a PNP0D80 device exists (ioreg -c S0ixStandby empty → SSDT-PEPFWD)."; finish; fi
 
 # PCI devices: "bus:dev.fn vendor:device class" (ioreg little-endian data).
 DEVS=$(printf '%s\n' "$PCI" | awk '
@@ -92,7 +120,7 @@ REPORT=$(prop "SLP_S0 blocker report"); MODEL=$(prop "CPU model")
 
 if [ -z "$HALT" ]; then
 	say "No sleep measured since boot: sleep for a few minutes (pmset sleepnow), wake, and run this again."
-	exit 0
+	finish
 fi
 SLP=0; [ -n "$RES" ] && [ "$RES" -gt 0 ] 2>/dev/null && SLP=1
 
@@ -228,7 +256,4 @@ if [ -n "$LIDD" ] && [ -n "$ARM" ] && printf '%s' "$LIDD" | grep -q 'PRW0 none';
 	fi
 fi
 
-[ $N -eq 0 ] && echo " (nothing to suggest: CPU, package and SLP_S0 look fine)"
-SET=$(printf '%s\n' $BA | grep -E '^-?s0ix' | tr '\n' ' ')
-[ -n "${SET// /}" ] && echo "Already set this boot (not suggested again): ${SET% }"
-exit 0
+finish

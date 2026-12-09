@@ -1,7 +1,7 @@
 # Status and roadmap
 
 Where S0ixStandby stands, what is waiting on test results, and where it goes
-next. Updated with each release; as of **0.7.3 (2026-12-09)**. Details per
+next. Updated with each release; as of **0.8.0 (2026-12-09)**. Details per
 machine are in the README platform table, the measurements in
 [FINDINGS](FINDINGS.md).
 
@@ -23,6 +23,7 @@ machine are in the README platform table, the measurements in
 
 | Area | In the repository |
 |---|---|
+| App | menu bar app and installer package (0.8.0): last sleep, what to try next, setup check, redacted report |
 | Diagnostics | `s0ix-status`, `s0ix-test`, `sleep-loop`, `pmc-sleep-diff`, `wake-report`, `wex-csb-failure`, `s0ix-suggest` (0.7.0; NVRAM vs running boot-args in 0.7.1; kext / scripts / latest-release versions and ISH timing in 0.7.3) |
 | ACPI | SSDT-DEEPIDLE, SSDT-PEPFWD (hidden `PNP0D80`), SSDT-LID-PRW0, SSDT-LIDWAKE, SSDT-PBTN-PRW0, SSDT-BATFULL; `wake-ssdt-gen` writes the lid / power-button tables per machine (validated on two machines) |
 | Wake | power button (`-s0ixpwrbtnwake` for `PWRBTN_EN` off), keyboard (DeepIdleInputWake), lid (PRW0 on the EC GPE) |
@@ -48,8 +49,9 @@ machine are in the README platform table, the measurements in
 | Version | Candidate | Why |
 |---|---|---|
 | 0.7.x | Dell power LED table as a per-machine example | once the source is in (#9) |
-| **0.8.0** | **BIOS LPM requirement check in the kext**: read the substate requirement table and name the *required* bits still missing at the halt | replaces the rough blocker list; this comparison found the Latitude 5540's last blockers ([FINDINGS §17](FINDINGS.md)) |
-| **0.8.0** | `s0ix-suggest` driven by those required bits | suggestions only for real blockers |
+| 0.8.x | App: History (sleeps, dark wakes and drain over days), "Generate SSDT" for the lid / power-button table, start at login | from the mockup; History needs the app to keep its own log |
+| **0.9.0** | **BIOS LPM requirement check in the kext**: read the substate requirement table and name the *required* bits still missing at the halt | replaces the rough blocker list; this comparison found the Latitude 5540's last blockers ([FINDINGS §17](FINDINGS.md)) |
+| **0.9.0** | `s0ix-suggest` (and so the app) driven by those required bits | suggestions only for real blockers |
 | later | EC query filter at the wake action, opt-in | dark wakes from EC battery notifications (#7) |
 | later | I219 ULP without ME firmware (PHY path) | only if a machine needs it |
 | not planned | lid wake on the HP 840 G8 | EC dark wakes there led to GPU hangs; needs the WhateverXe fix first |

@@ -22,7 +22,7 @@ jobs:
         run: bash tools/privacy-scan.sh .
 
       - name: ShellCheck
-        run: shellcheck -S warning linux/*.sh macos/*.sh tools/*.sh
+        run: shellcheck -S warning linux/*.sh macos/*.sh tools/*.sh app/build.sh
 
       - name: Compile SSDTs
         run: |
@@ -143,10 +143,43 @@ jobs:
           name: pmtel
           path: pmtel.zip
 
+  app:
+    name: Menu bar app and installer
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0   # tags for the version string
+
+      - name: Build app and package
+        run: |
+          xcodebuild -version
+          swift --version
+          bash app/build.sh
+
+      - name: Check
+        run: |
+          APP=app/build/S0ixStandby.app
+          lipo -archs "$APP/Contents/MacOS/S0ixStandbyApp"
+          plutil -lint "$APP/Contents/Info.plist"
+          test -f "$APP/Contents/Resources/scripts/s0ix-suggest.sh"
+          pkgutil --payload-files app/build/S0ixStandby-*.pkg | grep -E 'Applications/S0ixStandby.app/Contents/MacOS/S0ixStandbyApp|Application Support/S0ixStandby/scripts/s0ix-suggest.sh'
+          # The app's rules engine: --json must parse (no kext on the runner,
+          # so it reports "not loaded").
+          bash "$APP/Contents/Resources/scripts/s0ix-suggest.sh" --json | tee suggest.json
+          python3 -c 'import json; d = json.load(open("suggest.json")); assert d["suggestions"], d'
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: S0ixStandby-app
+          path: |
+            app/build/*.zip
+            app/build/*.pkg
+
   release:
     name: Release
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [checks, kext, diw, tools]
+    needs: [checks, kext, diw, tools, app]
     runs-on: ubuntu-latest
     permissions:
       contents: write
