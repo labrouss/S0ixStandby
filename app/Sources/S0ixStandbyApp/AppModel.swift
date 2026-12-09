@@ -78,6 +78,26 @@ final class AppModel: ObservableObject {
         refresh()
     }
 
+    /// The menu bar glyph for the last sleep, as a template image (macOS
+    /// tints it for light and dark menu bars). nil = use menuSymbol.
+    ///   MenuArmed   (filled moon)        SLP_S0 reached
+    ///   MenuStandby (filled moon, dots)  PC10, no SLP_S0
+    ///   MenuIdle    (outline moon)       no sleep measured yet
+    ///   shallow keeps the warning triangle (menuSymbol)
+    var menuImage: NSImage? {
+        let name: String
+        switch summary.level {
+        case .deep: name = "MenuArmed"
+        case .pc10: name = "MenuStandby"
+        case .none: name = "MenuIdle"
+        case .shallow: return nil
+        }
+        guard let img = NSImage(named: name) else { return nil }
+        img.isTemplate = true
+        img.size = NSSize(width: 18, height: 18)
+        return img
+    }
+
     var menuSymbol: String {
         switch summary.level {
         case .deep: return "moon.zzz.fill"

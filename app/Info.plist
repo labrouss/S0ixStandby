@@ -6,6 +6,8 @@
 	<string>en</string>
 	<key>CFBundleExecutable</key>
 	<string>S0ixStandbyApp</string>
+	<key>CFBundleIconFile</key>
+	<string>AppIcon</string>
 	<key>CFBundleIdentifier</key>
 	<string>com.labrouss.S0ixStandbyApp</string>
 	<key>CFBundleInfoDictionaryVersion</key>

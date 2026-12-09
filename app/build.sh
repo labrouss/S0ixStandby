@@ -33,6 +33,18 @@ cp ../macos/*.sh "$APP/Contents/Resources/scripts/"
 cp ../VERSION "$APP/Contents/Resources/VERSION"
 plutil -lint "$APP/Contents/Info.plist"
 
+# App icon: every size from the 1024 px master, then the .icns.
+ICONSET=$OUT/AppIcon.iconset
+mkdir -p "$ICONSET"
+for s in 16 32 128 256 512; do
+	sips -z "$s" "$s" Resources/AppIcon-1024.png --out "$ICONSET/icon_${s}x${s}.png" >/dev/null
+	d=$((s * 2))
+	sips -z "$d" "$d" Resources/AppIcon-1024.png --out "$ICONSET/icon_${s}x${s}@2x.png" >/dev/null
+done
+iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns"
+# Menu bar glyphs (template images, @1x/@2x/@3x).
+cp Resources/Menu*.png "$APP/Contents/Resources/"
+
 # Ad-hoc signature (no Developer ID): Gatekeeper asks on first open.
 codesign --force --sign - --timestamp=none "$APP/Contents/MacOS/S0ixStandbyApp"
 codesign --force --sign - --timestamp=none "$APP"

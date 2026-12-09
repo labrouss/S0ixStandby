@@ -2,6 +2,12 @@
 
 ## 0.8.2 (unreleased)
 
+- App icon and menu bar glyphs: the app icon (laptop asleep under a
+  crescent moon; `.icns` made in CI from `app/Resources/AppIcon-1024.png`),
+  and the menu bar status as template glyphs: filled moon = SLP_S0, moon
+  with dots = PC10 only, outline moon = no sleep yet (shallow keeps the
+  warning triangle). The icon also heads the README.
+
 - App: new **Details** pane with everything `s0ix-status.sh` shows,
   grouped the same way (sleep measurement, SLP_S0 blockers at the halt and
   live, wake, devices, GPU with WhateverXe's `TGLS0SleepHookRouted`, display

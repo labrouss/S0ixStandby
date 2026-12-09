@@ -5,7 +5,7 @@ sleep and what to try next. Read-only, no root, macOS 13 or newer.
 
 | Where | Shows |
 |---|---|
-| Menu bar icon | the last sleep at a glance: filled moon = SLP_S0 reached, outline = PC10 only, triangle = shallow |
+| Menu bar icon | the last sleep at a glance: laptop with a filled moon = SLP_S0 reached, with dots = PC10 only, outline moon = no sleep measured yet, warning triangle = shallow |
 | Dropdown | SLP_S0 / PC10 / CC7, the S0i2.0 / S0i3.0 split, wake source, display and GPU, the first two suggestions |
 | Last sleep | SLP_S0, PC10, CC7, dark wakes; low-power substates and device states; package and core C-states; what to try next; recent sleeps |
 | History | each sleep taken while the app runs: length, AC / battery, dark wakes, SLP_S0 over the whole sleep, deepest substate, drain %/h; charts and a table |
@@ -15,6 +15,14 @@ sleep and what to try next. Read-only, no root, macOS 13 or newer.
 | Report for GitHub | `s0ix-status.sh` with UUIDs, kernel addresses, user and computer name and serials removed, ready to paste |
 
 It refreshes every 2 minutes, after each wake and on demand.
+
+## Icons
+
+`app/Resources/AppIcon-1024.png` is the master; `build.sh` makes every size
+and the `.icns` with `sips` / `iconutil`. The menu bar glyphs
+(`Menu{Armed,Standby,Idle}{,@2x,@3x}.png`) are black-on-transparent template
+images, so macOS draws them white in dark mode. README icon:
+`docs/images/icon.png`.
 
 ## How it works
 

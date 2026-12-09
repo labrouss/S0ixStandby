@@ -163,6 +163,8 @@ jobs:
           lipo -archs "$APP/Contents/MacOS/S0ixStandbyApp"
           plutil -lint "$APP/Contents/Info.plist"
           test -f "$APP/Contents/Resources/scripts/s0ix-suggest.sh"
+          test -f "$APP/Contents/Resources/AppIcon.icns"
+          test -f "$APP/Contents/Resources/MenuArmed@2x.png"
           pkgutil --payload-files app/build/S0ixStandby-*.pkg | grep -E 'Applications/S0ixStandby.app/Contents/MacOS/S0ixStandbyApp|Application Support/S0ixStandby/scripts/s0ix-suggest.sh'
           # The app's rules engine: --json must parse (no kext on the runner,
           # so it reports "not loaded").

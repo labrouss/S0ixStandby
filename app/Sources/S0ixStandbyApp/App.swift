@@ -10,8 +10,14 @@ struct S0ixStandbyApp: App {
         MenuBarExtra {
             MenuContent().environmentObject(model)
         } label: {
-            Image(systemName: model.menuSymbol)
-                .accessibilityLabel("S0ixStandby")
+            Group {
+                if let img = model.menuImage {
+                    Image(nsImage: img)
+                } else {
+                    Image(systemName: model.menuSymbol)
+                }
+            }
+            .accessibilityLabel("S0ixStandby")
         }
         .menuBarExtraStyle(.window)
 

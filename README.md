@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/images/icon.png" width="128" height="128" alt="S0ixStandby app icon: a laptop asleep under a crescent moon"></p>
+
 # S0ixStandby
 
 *(formerly TGLStandby, the working title)*
@@ -65,7 +67,7 @@ kext or the EFI.
 
 | | |
 |---|---|
-| Menu bar | the last sleep at a glance: filled moon = SLP_S0 reached, outline = PC10 only, triangle = shallow |
+| Menu bar | the last sleep at a glance: laptop with a filled moon = SLP_S0 reached, with dots = PC10 only, outline moon = no sleep yet, triangle = shallow |
 | Last sleep | SLP_S0, PC10, CC7, dark wakes, S0i2.0 / S0i3.0, device states, PCH blocks still on |
 | History | each sleep while the app runs: length, AC / battery, SLP_S0 over the whole sleep, deepest substate, dark wakes, drain %/h |
 | What to try next | the same hints as `s0ix-suggest.sh`, from what fixed other machines |
