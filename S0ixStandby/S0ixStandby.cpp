@@ -1869,6 +1869,8 @@ IOReturn S0ixStandby::callPlatformFunction(const OSSymbol *functionName, bool wa
 		}
 		if (functionName->isEqualTo("IOPlatformActiveAction")) {
 			trace(kTraceActive);
+			// -s0ixecfilter first: an ignored EC event goes back to sleep before anything reads the wake status
+			if (ecFilter && lastSleepType == kSleepTypeDeepIdle) ecFilterLoop();
 			// Right after the halt: the PMC's latched LPM status (latched at
 			// package C10 entry by default) shows the state during the sleep.
 			if (cstateMask && tscAtQuiesce) { readHalt(haltAtActive); tscAtActive = rdtsc(); haltValid = true; }
@@ -2181,6 +2183,7 @@ void S0ixStandby::setupWakeInfo()
 		setProperty("Power button", pb);
 	}
 	pwrbtnWake = bootArg("-s0ixpwrbtnwake");
+	ecFilter = bootArg("-s0ixecfilter");
 	if (gpe && gpe + gpeLen <= 0xFFFF && gpeLen >= 2 && !(gpeLen & 1)) {
 		gpe0StsPort = (uint16_t)gpe;
 		gpe0Half = gpeLen / 2;
@@ -2468,6 +2471,7 @@ void S0ixStandby::battTimerFired(OSObject *owner, IOTimerEventSource *sender)
 			self->findEcGpe();
 			if (self->ecGpe != 0xFFFFFFFF) self->publishEcWake();
 		}
+		if (self->ecFilter) self->ecFilterSetup();
 		if (!self->wakeDevsDone && self->wakeDevTries < 10) {
 			self->wakeDevTries++;
 			self->publishWakeDevices();
@@ -2554,6 +2558,7 @@ void S0ixStandby::onSleep()
 void S0ixStandby::onWake()
 {
 	trace(kTraceWakeStart);
+	ecFilterWake();
 	// First: give RTC wakes back before anything else runs.
 	if (rtcBlocked) {
 		(void)cmosRead(0x0C);                    // drop an alarm flag raised while blocked

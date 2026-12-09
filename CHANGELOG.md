@@ -2,6 +2,15 @@
 
 ## 0.8.3 (unreleased)
 
+- `-s0ixecfilter` / `s0ixecignore=<list>` (opt-in, keenerdavid18, #7): EC
+  event filter inside Deep Idle. When only the EC GPE ended the halt and every
+  EC query on it is on the list (battery, AC, thermal ...), the active action
+  goes straight back to MWAIT C10 instead of a DarkWake; consumed `_Qxx` run
+  once after the real wake. New `EC filter`, `EC filter log`, `EC filter
+  totals` properties. EOI-only gate and MWAIT wait after vikenzo196's
+  S0ixSleep. ThinkPad E16 overnight: ~120 battery events an hour consumed, no
+  EC DarkWakes, lid open still wakes.
+
 App:
 - **Refresh after a long sleep** (HP 840 G8: no update after an overnight
   sleep): App Nap off for the app (`NSAppSleepDisabled`); a refresh that
