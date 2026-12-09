@@ -1,7 +1,7 @@
 # Status and roadmap
 
 Where S0ixStandby stands, what is waiting on test results, and where it goes
-next. Updated with each release; as of **0.7.2 (2026-12-09)**. Details per
+next. Updated with each release; as of **0.7.3 (2026-12-09)**. Details per
 machine are in the README platform table, the measurements in
 [FINDINGS](FINDINGS.md).
 
@@ -23,7 +23,7 @@ machine are in the README platform table, the measurements in
 
 | Area | In the repository |
 |---|---|
-| Diagnostics | `s0ix-status`, `s0ix-test`, `sleep-loop`, `pmc-sleep-diff`, `wake-report`, `wex-csb-failure`, `s0ix-suggest` (0.7.0; NVRAM vs running boot-args check in 0.7.1) |
+| Diagnostics | `s0ix-status`, `s0ix-test`, `sleep-loop`, `pmc-sleep-diff`, `wake-report`, `wex-csb-failure`, `s0ix-suggest` (0.7.0; NVRAM vs running boot-args in 0.7.1; kext / scripts / latest-release versions and ISH timing in 0.7.3) |
 | ACPI | SSDT-DEEPIDLE, SSDT-PEPFWD (hidden `PNP0D80`), SSDT-LID-PRW0, SSDT-LIDWAKE, SSDT-PBTN-PRW0, SSDT-BATFULL; `wake-ssdt-gen` writes the lid / power-button tables per machine (validated on two machines) |
 | Wake | power button (`-s0ixpwrbtnwake` for `PWRBTN_EN` off), keyboard (DeepIdleInputWake), lid (PRW0 on the EC GPE) |
 | SLP_S0 blocker maps | Tiger / Alder / Raptor Lake; Cannon / Comet Lake (0.7.0) |

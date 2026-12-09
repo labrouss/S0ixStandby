@@ -1,6 +1,21 @@
 # Changelog
 
-## 0.7.2 (unreleased)
+## 0.7.3 (unreleased)
+
+- `s0ix-suggest.sh`:
+  - Versions first: the loaded kext against these scripts (`VERSION`), and
+    against the latest GitHub release (one request to api.github.com, 3 s
+    timeout, skipped offline; `S0IX_NO_NET=1` turns it off). A `git
+    describe` build counts as its base version.
+  - ISH timing: if the last sleep started before `ISH PCI PM` was ready
+    (from the kext's recent log), says so; on the HP 840 G8 a sleep at
+    120 s with the ISH ready at 272 s had S0i3.0 0 s. The rest of the S0i3.0
+    chase is skipped then.
+  - CNVI with an AirportItlwm-type driver and `-s0ixwifipm` set now says
+    Wi-Fi is already set up, instead of reading like a request to add it.
+  - Last line: the S0ixStandby boot-args already set this boot.
+
+## 0.7.2 (2026-12-09)
 
 - `s0ix-suggest.sh`: macOS grep rejected an empty alternative in the filter
   for "Also listed" blocks (`grep: empty (sub)expression`); fixed.

@@ -7,7 +7,11 @@
 #   ./macos/s0ix-suggest.sh
 # Offline / testing: S0IX_IOREG=<ioreg -rd1 -c S0ixStandby -w0 output>,
 # S0IX_PCI=<ioreg -rc IOPCIDevice -w0 -d1 -l output>, S0IX_BOOTARGS="...",
-# S0IX_KEXTS=<kextstat output>, S0IX_NVRAM="..." (nvram boot-args).
+# S0IX_KEXTS=<kextstat output>, S0IX_NVRAM="..." (nvram boot-args),
+# S0IX_LATEST=x.y.z (skip the GitHub lookup).
+# Network: one request to api.github.com for the latest release tag (3 s
+# timeout, skipped when offline). It sends nothing about this machine;
+# S0IX_NO_NET=1 turns it off.
 set -u
 
 if [ -n "${S0IX_IOREG:-}" ]; then P=$(cat "$S0IX_IOREG"); else P=$(ioreg -rd1 -c S0ixStandby -w0 2>/dev/null); fi
@@ -26,6 +30,29 @@ kext() { printf '%s\n' "$KX" | grep -qiE "$1"; }
 num() { printf '%s' "$1" | grep -oE "\"$2\"=[0-9]+" | grep -oE '[0-9]+$'; }
 
 echo "== Suggestions (hints from other machines, not a verdict; one change at a time)"
+
+# --- Versions: loaded kext, these scripts, latest release ----------------------
+vnum() { printf '%s' "$1" | grep -oE '^v?[0-9]+(\.[0-9]+)*' | sed 's/^v//'; }   # 0.7.2-3-gabc -> 0.7.2
+vcmp() { awk -v a="$1" -v b="$2" 'BEGIN{n=split(a,x,".");m=split(b,y,".");k=(n>m?n:m)
+	for(i=1;i<=k;i++){if((x[i]+0)<(y[i]+0)){print -1;exit}if((x[i]+0)>(y[i]+0)){print 1;exit}}print 0}'; }
+HERE=$(cd "$(dirname "$0")" && pwd)
+KV=$(vnum "$(printf '%s\n' "$KX" | grep -m1 'com.labrouss.S0ixStandby' | grep -oE '\(([0-9][^)]*)\)' | tr -d '()')")
+SV=$(vnum "$(cat "$HERE/../VERSION" 2>/dev/null)")
+if [ -n "${S0IX_LATEST+x}" ]; then LV=$(vnum "$S0IX_LATEST")
+elif [ -z "${S0IX_NO_NET:-}" ]; then
+	LV=$(vnum "$(curl -fsS -m 3 https://api.github.com/repos/labrouss/S0ixStandby/releases/latest 2>/dev/null \
+	      | grep -m1 '"tag_name"' | sed -E 's/.*"tag_name": *"([^"]+)".*/\1/')")
+else LV=""; fi
+if [ -n "$KV" ] && [ -n "$SV" ]; then
+	case $(vcmp "$KV" "$SV") in
+	-1) say "The loaded kext is $KV, these scripts are $SV: some checks read properties only a newer kext has," \
+	        "so lines can be missing. Install the S0ixStandby.kext that matches the scripts." ;;
+	1)  say "The loaded kext is $KV, these scripts are $SV: update the scripts (git pull, or the source of the same release)." ;;
+	esac
+fi
+if [ -n "$KV" ] && [ -n "$LV" ] && [ "$(vcmp "$KV" "$LV")" = "-1" ]; then
+	say "S0ixStandby $LV is out (this machine runs $KV): https://github.com/labrouss/S0ixStandby/releases"
+fi
 if [ -z "$P" ]; then say "S0ixStandby isn't loaded: check the kext is in config.plist and that a PNP0D80 device exists (ioreg -c S0ixStandby empty → SSDT-PEPFWD)."; exit 0; fi
 
 # PCI devices: "bus:dev.fn vendor:device class" (ioreg little-endian data).
@@ -113,14 +140,30 @@ elif [ -n "$PC10" ] && [ "$PC10" -lt 90 ] && [ -n "$BLK" ]; then
 	say "PCH blocks still on at the halt ($(echo $BLK | tr ' ' ',')) are skipped until the package reaches PC10: fix the above first."
 	BLK=""
 fi
+# ISH not ready yet when the last sleep started (s0ixishdelay): it can't be
+# suspended then, which on Tiger Lake keeps the package out of S0i3.0.
+RLOG=$(prop "Recent log" | sed 's/^(//; s/)$//; s/","/\n/g; s/"//g')
+T_SLEEP=$(printf '%s\n' "$RLOG" | grep -E '^[0-9.]+ sleep: type' | tail -1 | cut -d' ' -f1)
+T_ISH=$(printf '%s\n' "$RLOG" | grep -E '^[0-9.]+ ISH .*: ready' | tail -1 | cut -d' ' -f1)
+if arg -s0ixishpm && [ -n "$T_SLEEP" ] && { [ $SLP -eq 0 ] || { [ $S0I3_EN -eq 1 ] && ! awk -v s="${S0I3:-0}" 'BEGIN{exit !(s>0)}'; }; }; then
+	# The log keeps only recent entries: without a "ready" line, go by the state now.
+	if { [ -n "$T_ISH" ] && awk -v a="$T_ISH" -v b="$T_SLEEP" 'BEGIN{exit !(a>b)}'; } || \
+	   { [ -z "$T_ISH" ] && printf '%s' "$ISH" | grep -qi pending; }; then
+		say "The last sleep started ${T_SLEEP} s after boot, before the ISH was ready${T_ISH:+ (at ${T_ISH} s)}: it couldn't be" \
+		    "suspended, which can keep the package out of S0i3.0. Wait until \"ISH PCI PM\" shows ready, then sleep again."
+		[ $SLP -eq 1 ] && BLK=""     # that explains the missing S0i3.0: don't chase the rest
+	fi
+fi
+
 done_sp=0; done_hda=0; other=""
 for b in $BLK; do
 	case "$b" in
 	CNVI)
 		[ $WIFI_ITLWM -eq 1 ] && continue
 		if ! arg -s0ixwifipm; then say "CNVI $ctx: add -s0ixwifipm."
-		else say "CNVI $ctx with an AirportItlwm-type driver and -s0ixwifipm: the CNVi also carries Bluetooth (USB)." \
-		         "On two Raptor Lake laptops CNVI stayed listed while S0i2.0 was reached, so it may not be the real blocker."; fi ;;
+		else say "CNVI $ctx. Wi-Fi is already set up as recommended (AirportItlwm-type driver, -s0ixwifipm set): nothing to change there." \
+		         "The CNVi also carries Bluetooth (USB). On two Raptor Lake laptops CNVI stayed listed while S0i2.0 was reached," \
+		         "so it may not be the real blocker."; fi ;;
 	GBE)
 		if ! arg -s0ixlanpm && ! arg -s0ixlans0ix; then
 			say "GBE $ctx: the Intel Ethernet controller isn't gated. Add -s0ixlanpm -s0ixlans0ix (I219 S0ix flow)."
@@ -186,4 +229,6 @@ if [ -n "$LIDD" ] && [ -n "$ARM" ] && printf '%s' "$LIDD" | grep -q 'PRW0 none';
 fi
 
 [ $N -eq 0 ] && echo " (nothing to suggest: CPU, package and SLP_S0 look fine)"
+SET=$(printf '%s\n' $BA | grep -E '^-?s0ix' | tr '\n' ' ')
+[ -n "${SET// /}" ] && echo "Already set this boot (not suggested again): ${SET% }"
 exit 0

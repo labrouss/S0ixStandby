@@ -206,7 +206,9 @@ machines (CNVI → Wi-Fi driver and `-s0ixwifipm`, GBE → `-s0ixlans0ix` /
 → card reader driver, `-s0ixd3`, `-s0ixl12`, XHCI → Bluetooth / camera,
 and so on), plus wake hints (power button, lid). It reads the boot-args, the
 loaded kexts and the PCI devices, so it doesn't suggest a flag that's already
-set. PCH blocks are skipped until the package reaches PC10, and when SLP_S0
+set (and lists those it found), compares the loaded kext with the scripts
+and the latest release, and notes a sleep that started before the ISH was
+ready. PCH blocks are skipped until the package reaches PC10, and when SLP_S0
 is reached only a missing deeper substate (S0i3.0 enabled, 0 s) is chased.
 Hints, not a verdict: test one change at a time. If nothing fits, compare
 with the BIOS requirement table under Linux (FINDINGS §17).
