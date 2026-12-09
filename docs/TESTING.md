@@ -195,6 +195,22 @@ and read `/sys/kernel/debug/pmc_core/substate_status_registers` and `ltr_show`.
 | `wifi [time]` | Wi-Fi reconnect timeline after the last wake |
 | `all` | `quick` + `pci` + `gpu` |
 
+### Suggestions
+
+`sudo bash macos/s0ix-suggest.sh` (also the last section of `s0ix-status.sh`)
+turns what the kext measured into next steps: the CPUID spoof when the core
+stops at C6, the display power wells when PC10 is low, then each PCH block
+still powered at the halt with the flag or change that cleared it on other
+machines (CNVI → Wi-Fi driver and `-s0ixwifipm`, GBE → `-s0ixlans0ix` /
+`-s0ixlanulp`, HDA → `-s0ixhdapm`, ISH → `-s0ixishpm`, a PCIe group (SPA–SPF)
+→ card reader driver, `-s0ixd3`, `-s0ixl12`, XHCI → Bluetooth / camera,
+and so on), plus wake hints (power button, lid). It reads the boot-args, the
+loaded kexts and the PCI devices, so it doesn't suggest a flag that's already
+set. PCH blocks are skipped until the package reaches PC10, and when SLP_S0
+is reached only a missing deeper substate (S0i3.0 enabled, 0 s) is chased.
+Hints, not a verdict: test one change at a time. If nothing fits, compare
+with the BIOS requirement table under Linux (FINDINGS §17).
+
 ### Repeated sleeps
 
 `sudo bash macos/sleep-loop.sh 240 5 60` sleeps 5 times for 240 s (RTC wake)
@@ -220,6 +236,17 @@ before a sleep can be a minute old. Wait for `UpdateTime` to change, sleep at
 once, and after the wake use the first reading newer than the wake. Check
 `pmset -g sched` first: a macOS maintenance wake inside the test ends the
 sleep early.
+
+The `Charge:` on a `Wake from Deep Idle` line in `pmset -g log` is the value
+cached before the sleep: macOS can't poll the battery during the halt. On a
+ThinkPad L13 Yoga Gen 4 charging on AC (#9), the wake line said 57 % and the
+next sleep, 45 s later, 84 %: the battery had charged during the sleep. Use
+the first reading after `UpdateTime` moves past the wake.
+
+The wake reason can also mislead: after any wake that latched the EC GPE
+(a key or touchpad press goes through the EC on many laptops), macOS may say
+`due to LID/` with the lid open. `Last wake source` (the latched GPEs) is the
+reliable part.
 
 ## Wake failure protocol
 

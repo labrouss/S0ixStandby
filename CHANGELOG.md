@@ -1,6 +1,30 @@
 # Changelog
 
-## 0.6.29 (unreleased)
+## 0.7.0 (unreleased)
+
+- New `macos/s0ix-suggest.sh`, also the last section of `s0ix-status.sh`:
+  next steps from what the kext measured, the boot-args, the loaded kexts
+  and the PCI devices. CPUID spoof when the boot core stops at C6; display
+  power wells when PC10 is low; Wi-Fi on itlwm (CNVi held, #19 / #9); each
+  PCH block still on at the halt with what cleared it elsewhere (CNVI, GBE
+  incl. `-s0ixlanulp` for ADP+, HDA, ISH incl. "still pending", PCIe groups
+  SPA–SPF incl. RTS522A / GL9755 / `-s0ixd3` / `-s0ixl12`, XHCI, SATA, LPSS,
+  SDX/EMMC); missing `LOW_POWER_S0_IDLE` (BIOS in S3 mode); HPET comparator;
+  power button and lid wake. Flags already set aren't suggested; PCH blocks
+  wait until PC10 is reached; with SLP_S0 reached only a missing S0i3.0 is
+  chased. The lid NOTE moved here and tells "_PRW GPE not armed" from "no
+  _PRW".
+- SLP_S0 blocker report for Cannon and Comet Lake (`cpu-66`, `cpu-a5`,
+  `cpu-a6`): Linux's Cannon Point map, 8 gating bytes at PWRMBASE+0x1D90
+  (#22).
+- `wake-ssdt-gen.sh`: the closing hint names `acpi-wake-gpe` for
+  SSDT-LIDWAKE and `acpi-wake-s0-gpe` for the PRW0 tables.
+- SSDT-LID-PRW0 needs no `-s0ixecwake`; AC and charging soaks show only RTC
+  maintenance dark wakes (ann0see, #9). Generator validated on two machines.
+  TESTING: the battery % on a wake line is cached from before the sleep, and
+  the wake reason can say LID after any EC-GPE wake.
+
+## 0.6.29 (2026-12-08)
 
 - New `acpi/SSDT-LID-PRW0` (from ann0see, #9; the approach iqsanfm used on
   a Latitude 7430): a `PRW0` package on the lid device pointing at the EC's

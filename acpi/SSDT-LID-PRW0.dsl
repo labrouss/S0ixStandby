@@ -13,7 +13,11 @@
  * `acpi-wake-s0-gpe` = 110 (0x6E), "Wake GPEs armed during halt" includes
  * 0x6E (EC), and opening the lid wakes ("due to LID/UserActivity
  * Assertion"); a 35 min clamshell sleep on battery had no dark wakes
- * (S0i2.0 99.2 %). The Dell Latitude 7430 used the same approach (#9).
+ * (S0i2.0 99.2 %), and on AC (also charging from 57 %) the only dark wakes
+ * were macOS RTC maintenance, none from the EC. The table alone is enough:
+ * -s0ixecwake isn't needed (AppleACPIPlatform arms the PRW0 GPE). The Dell
+ * Latitude 7430 used the same approach (#9). macos/wake-ssdt-gen.sh writes
+ * this table for a machine (byte-identical AML on the L13 Yoga).
  *
  * Side effect, as with SSDT-LIDWAKE: any EC event (battery, AC, charging,
  * thermal) can then wake the machine. Test on battery first, then on AC, and

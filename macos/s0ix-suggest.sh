@@ -1,0 +1,171 @@
+#!/bin/bash
+# s0ix-suggest.sh — suggestions for what keeps this machine out of PC10 /
+# SLP_S0 / S0i3.0, from S0ixStandby's properties, the boot-args, the loaded
+# kexts and the PCI devices. Read-only. Also run at the end of s0ix-status.sh.
+# Every line is a hint from what worked on other machines (README, FINDINGS),
+# not a verdict: test one change at a time.
+#   ./macos/s0ix-suggest.sh
+# Offline / testing: S0IX_IOREG=<ioreg -rd1 -c S0ixStandby -w0 output>,
+# S0IX_PCI=<ioreg -rc IOPCIDevice -w0 -d1 -l output>, S0IX_BOOTARGS="...",
+# S0IX_KEXTS=<kextstat output>.
+set -u
+
+if [ -n "${S0IX_IOREG:-}" ]; then P=$(cat "$S0IX_IOREG"); else P=$(ioreg -rd1 -c S0ixStandby -w0 2>/dev/null); fi
+if [ -n "${S0IX_PCI:-}" ]; then PCI=$(cat "$S0IX_PCI"); else PCI=$(ioreg -rc IOPCIDevice -w0 -d1 -l 2>/dev/null); fi
+P=${P//$'\r'/}; PCI=${PCI//$'\r'/}
+BA=${S0IX_BOOTARGS-$(sysctl -n kern.bootargs 2>/dev/null)}
+if [ -n "${S0IX_KEXTS:-}" ]; then KX=$(cat "$S0IX_KEXTS"); else KX=$(kextstat 2>/dev/null || kmutil showloaded 2>/dev/null); fi
+
+N=0
+say() { N=$((N + 1)); printf '%2d. %s\n' "$N" "$1"; shift; for l in "$@"; do printf '    %s\n' "$l"; done; }
+prop() { printf '%s\n' "$P" | grep -m1 "\"$1\" = " | sed -E 's/^[^=]*= //; s/^"//; s/"$//'; }
+arg() { printf ' %s ' "$BA" | grep -q -- " $1[ =]"; }       # boot-arg present?
+kext() { printf '%s\n' "$KX" | grep -qiE "$1"; }
+num() { printf '%s' "$1" | grep -oE "\"$2\"=[0-9]+" | grep -oE '[0-9]+$'; }
+
+echo "== Suggestions (hints from other machines, not a verdict; one change at a time)"
+if [ -z "$P" ]; then say "S0ixStandby isn't loaded: check the kext is in config.plist and that a PNP0D80 device exists (ioreg -c S0ixStandby empty → SSDT-PEPFWD)."; exit 0; fi
+
+# PCI devices: "bus:dev.fn vendor:device class" (ioreg little-endian data).
+DEVS=$(printf '%s\n' "$PCI" | awk '
+	function le(h,   r,i) { r=""; for (i=length(h)-1; i>0; i-=2) r = r substr(h,i,2); return r }
+	/\+-o / { if (v!="") print loc, v ":" d, c; v=d=c=loc="" }
+	/"vendor-id" = </ { match($0,/<[0-9a-f]+>/); v=substr(le(substr($0,RSTART+1,RLENGTH-2)),5,4) }
+	/"device-id" = </ { match($0,/<[0-9a-f]+>/); d=substr(le(substr($0,RSTART+1,RLENGTH-2)),5,4) }
+	/"class-code" = </ { match($0,/<[0-9a-f]+>/); c=substr(le(substr($0,RSTART+1,RLENGTH-2)),3,6) }
+	/"pcidebug" = "/ { match($0,/"[0-9]+:[0-9]+:[0-9]+/); loc=substr($0,RSTART+1,RLENGTH-1) }
+	END { if (v!="") print loc, v ":" d, c }')
+has_dev() { printf '%s\n' "$DEVS" | grep -qiE "$1"; }       # regex on "loc vid:did class"
+
+HALT=$(prop "Last halt C-state percent"); [ -z "$HALT" ] && HALT=$(prop "Last C-state percent")
+CC7=$(num "$HALT" "CC7 \\(boot core\\)"); CC6=$(num "$HALT" "CC6 \\(boot core\\)"); PC10=$(num "$HALT" "PC10")
+RES=$(prop "Last residency us"); LPM=$(prop "Last LPM substates")
+BLK=$(prop "Last SLP_S0 blockers at halt" | tr -d '()"' | tr ',' ' ')
+WIFI=$(prop "Wi-Fi driver"); LAN=$(prop "LAN PCI PM"); ISH=$(prop "ISH PCI PM")
+DISP=$(prop "Display power at sleep"); HPET=$(prop "HPET comparator fix"); PM1=$(prop "PM1_EN during halt")
+REPORT=$(prop "SLP_S0 blocker report"); MODEL=$(prop "CPU model")
+
+if [ -z "$HALT" ]; then
+	say "No sleep measured since boot: sleep for a few minutes (pmset sleepnow), wake, and run this again."
+	exit 0
+fi
+SLP=0; [ -n "$RES" ] && [ "$RES" -gt 0 ] 2>/dev/null && SLP=1
+
+# --- CPU / package -----------------------------------------------------------
+if [ -n "$CC7" ] && [ -n "$CC6" ] && [ "$CC7" -eq 0 ] && [ "$CC6" -ge 50 ]; then
+	say "The boot core stopped at C6 (CC7 0 %): XCPM didn't ask for C7, so the package can't reach PC10." \
+	    "Use the Ice Lake CPUID spoof (Cpuid1Data E5060700 00000000 00000000 00000000) on Tiger/Alder/Raptor Lake." \
+	    "README \"CPUID spoof and Deep Idle\"."
+fi
+if [ -n "$PC10" ] && [ "$PC10" -lt 90 ]; then
+	W1=$(printf '%s' "$DISP" | grep -oE 'PWR_WELL_CTL1 0x[0-9a-f]+' | grep -oE '0x[0-9a-f]+$')
+	W2=$(printf '%s' "$DISP" | grep -oE 'CTL2 0x[0-9a-f]+' | grep -oE '0x[0-9a-f]+$')
+	if [ -n "$W1$W2" ] && [ $(( ${W1:-0} | ${W2:-0} )) -ne 0 ]; then
+		say "PC10 only ${PC10} %: the display power wells were still on at sleep (CTL1 ${W1:-?}, CTL2 ${W2:-?})." \
+		    "That's for the display driver: WhateverXe with the display sleep wells patch (-wex-d13-sleep-wells, #299)," \
+		    "or with NootedGreen the eDP / DMC / HPD steps from #7. README \"Recommended setup\"."
+	else
+		say "PC10 only ${PC10} %: something keeps the package shallow (display, a PCIe link without L1.2, an LTR)." \
+		    "Check \"Display power at sleep\", and boot once with -s0ixpcidump for the link and LTR sections."
+	fi
+fi
+if printf '%s' "$HPET" | grep -q 'can keep SLP_S0 at 0'; then
+	say "HPET comparator fix is off and a stopped HPET has comparator == counter: that keeps SLP_S0 at 0 even at PC10." \
+	    "Remove -s0ixnohpetfix."
+fi
+
+# --- Wi-Fi (also checked when it isn't listed: itlwm blocks SLP_S0 on CNVi) ---
+WIFI_ITLWM=0
+if printf '%s' "$WIFI" | grep -qiE '(^|[^a-z])itlwm' || { [ -z "$WIFI" ] && kext 'zxystd\.itlwm'; }; then WIFI_ITLWM=1; fi
+if [ $WIFI_ITLWM -eq 1 ]; then
+	say "Wi-Fi uses itlwm: its power-off doesn't stop the card's firmware, which holds the CNVi and keeps SLP_S0 at 0" \
+	    "(LPM_STATUS_3[8] → 0[30]). Switch to AirportItlwm or ForbiddenItlwm, with -s0ixwifipm (#19, #9)."
+elif has_dev ' 8086:[0-9a-f]{4} 0280' && ! arg -s0ixwifipm; then
+	say "Intel Wi-Fi without -s0ixwifipm: add it so the card is put in D3 for sleep."
+fi
+
+# --- PCH blocks still powered at the halt -----------------------------------
+ctx="blocks SLP_S0"; [ $SLP -eq 1 ] && ctx="still on at the halt (SLP_S0 was reached; matters only for a deeper substate)"
+S0I3_EN=0; LE=$(printf '%s' "$LPM" | grep -oE 'LPM_EN 0x[0-9a-f]+' | grep -oE '0x[0-9a-f]+$')
+[ -n "$LE" ] && [ $(( LE & 0x8 )) -ne 0 ] && S0I3_EN=1
+S0I3=$(printf '%s' "$LPM" | grep -oE 'S0i3\.0 [0-9.]+' | grep -oE '[0-9.]+$')
+if [ $SLP -eq 1 ] && { [ $S0I3_EN -eq 0 ] || awk -v s="${S0I3:-0}" 'BEGIN{exit !(s>0)}'; }; then
+	BLK=""     # SLP_S0 reached and no deeper substate missing: nothing to chase
+elif [ -n "$PC10" ] && [ "$PC10" -lt 90 ] && [ -n "$BLK" ]; then
+	say "PCH blocks still on at the halt ($(echo $BLK | tr ' ' ',')) are skipped until the package reaches PC10: fix the above first."
+	BLK=""
+fi
+done_sp=0; done_hda=0; other=""
+for b in $BLK; do
+	case "$b" in
+	CNVI)
+		[ $WIFI_ITLWM -eq 1 ] && continue
+		if ! arg -s0ixwifipm; then say "CNVI $ctx: add -s0ixwifipm."
+		else say "CNVI $ctx with an AirportItlwm-type driver and -s0ixwifipm: the CNVi also carries Bluetooth (USB)." \
+		         "On two Raptor Lake laptops CNVI stayed listed while S0i2.0 was reached, so it may not be the real blocker."; fi ;;
+	GBE)
+		if ! arg -s0ixlanpm && ! arg -s0ixlans0ix; then
+			say "GBE $ctx: the Intel Ethernet controller isn't gated. Add -s0ixlanpm -s0ixlans0ix (I219 S0ix flow)."
+		elif printf '%s' "$LAN" | grep -q 'ADP+' && ! arg -s0ixlanulp; then
+			say "GBE $ctx with the I219 ADP+ flow: add -s0ixlanulp (PHY ULP through the ME; GBE_PG on the Latitude 5540, #9)."
+		else say "GBE $ctx although the I219 flow runs: check \"LAN PCI power state\" for a skipped or failed step (#14)."; fi ;;
+	HDA_PGD*)
+		[ $done_hda -eq 1 ] && continue; done_hda=1
+		arg -s0ixhdapm || say "$b $ctx: add -s0ixhdapm s0ixhdapg=0 (audio controller clock and power gating)." ;;
+	ISH)
+		if ! arg -s0ixishpm; then say "ISH $ctx: add -s0ixishpm s0ixishdelay=240 (ISHTP suspend for the sensor hub)."
+		elif printf '%s' "$ISH" | grep -qi pending; then say "ISH $ctx and \"ISH PCI PM\" was still pending: wait until it shows ready before sleeping."
+		fi ;;
+	XHCI)
+		BT=""; kext 'IntelBluetooth|BlueToolFixup' && BT=" (Intel Bluetooth kexts are loaded)"
+		say "XHCI $ctx: a USB device isn't suspended. Usually Bluetooth${BT}, the camera or the fingerprint reader." \
+		    "Test: turn them off in the BIOS for one sleep and see if XHCI drops off the list." ;;
+	SPA|SPB|SPC|SPD|SPE|SPF)
+		[ $done_sp -eq 1 ] && continue; done_sp=1
+		L=("$b $ctx: a PCIe root-port group with a link that isn't in L1.2 or a device that isn't in D3.")
+		has_dev ' 10ec:522a' && ! arg -s0ixrtsxpm && L+=("RTS522A card reader found: add -s0ixrtsxpm.")
+		has_dev ' 17a0:9755' && L+=("GL9755 card reader found: keep AppleSDXC for it, don't exclude it (#9: SPC cleared with its own driver).")
+		arg -s0ixd3 || L+=("Devices without a driver: -s0ixd3.")
+		arg -s0ixl12 || L+=("Links whose endpoint sits in D3hot reach L1.2 only with -s0ixl12.")
+		L+=("Boot once with -s0ixpcidump to see each link's D-state, ASPM and L1SS.")
+		say "${L[@]}" ;;
+	SATA) say "SATA $ctx: an AHCI link or disk isn't idle. If there is no SATA disk, turn SATA off in the BIOS for a test." ;;
+	LPSS) say "LPSS $ctx: an I2C/UART/SPI controller is on, usually the I2C touchpad or touchscreen (VoodooI2C)." \
+	          "Check whether its driver keeps the controller awake during sleep." ;;
+	SDX|EMMC) say "$b $ctx: the SD/eMMC controller. Give it its driver, or -s0ixd3 if it has none." ;;
+	*) other="$other $b" ;;
+	esac
+done
+other=$(printf '%s' "$other" | tr ' ' '\n' | grep -vE '^(CSE|CSME_.*|PMC|OPI-DMI|SPI/eSPI|P2SB|PSF[0-9]|SBR[0-9]|Fuse|NPK_.*|EXI|SMB|LPC|USB3_OTG|RES_.*|)$' | tr '\n' ' ')
+[ -n "${other// /}" ] && say "Also listed:${other% }. No specific hint; compare with the BIOS requirement table (FINDINGS §17)."
+
+if [ $SLP -eq 0 ] && [ -n "$PC10" ] && [ "$PC10" -ge 90 ]; then
+	if [ -z "$REPORT" ] || [ "$REPORT" = "unavailable" ]; then
+		say "PC10 ${PC10} % but no SLP_S0, and no blocker list for this CPU (model ${MODEL:-?})." \
+		    "If Linux runs on this machine, compare its pmc_core substate_requirements with the macOS halt snapshot (FINDINGS §17)."
+	fi
+	if ! printf '%s' "$(prop "Power button")" | grep -q 'LOW_POWER_S0_IDLE yes'; then
+		say "The FADT doesn't set LOW_POWER_S0_IDLE: the BIOS may be in S3 (\"Linux\") sleep mode. Choose Modern Standby /" \
+		    "\"Windows\" sleep in the BIOS; without it the PMC isn't set up for S0ix."
+	fi
+	has_dev ' 8086:[0-9a-f]{4} 0200' && ! arg -s0ixlanpm && ! printf '%s' "$BLK" | grep -q GBE && \
+		say "An Intel Ethernet controller is present and not managed: try -s0ixlanpm -s0ixlans0ix."
+	has_dev '0:31:3 8086' && ! arg -s0ixhdapm && [ $done_hda -eq 0 ] && \
+		say "Intel HDA present without -s0ixhdapm: try -s0ixhdapm s0ixhdapg=0."
+fi
+
+# --- Wake ---------------------------------------------------------------------
+if printf '%s' "$PM1" | grep -q 'PWRBTN_EN OFF' && ! printf '%s' "$PM1" | grep -q 'by -s0ixpwrbtnwake'; then
+	say "PWRBTN_EN is off during the halt: if the power button doesn't wake it, add -s0ixpwrbtnwake."
+fi
+LIDD=$(prop "Lid device"); ARM=$(prop "Wake GPEs armed during halt")
+if [ -n "$LIDD" ] && [ -n "$ARM" ] && printf '%s' "$LIDD" | grep -q 'PRW0 none'; then
+	LG=$(printf '%s' "$LIDD" | grep -oE '_PRW GPE 0x[0-9a-fA-F]+' | grep -oE '0x[0-9a-fA-F]+')
+	if ! printf '%s' "$ARM" | grep -qiE "GPE ${LG:-none}([^0-9a-f]|$)|\\(EC\\)"; then
+		if [ -n "$LG" ]; then W="its _PRW GPE $LG isn't armed for Deep Idle"; else W="it has no _PRW, so macOS arms no GPE for it"; fi
+		say "Lid ${LIDD%%:*}: $W. If opening the lid doesn't wake it, run macos/wake-ssdt-gen.sh."
+	fi
+fi
+
+[ $N -eq 0 ] && echo " (nothing to suggest: CPU, package and SLP_S0 look fine)"
+exit 0

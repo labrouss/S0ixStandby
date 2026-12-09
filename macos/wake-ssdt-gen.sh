@@ -177,9 +177,15 @@ fi
 echo
 
 if [ ${#WROTE[@]} -gt 0 ]; then
-	echo "Add the .aml to EFI/OC/ACPI and config.plist ACPI > Add (next to SSDT-DEEPIDLE), reboot,"
-	echo "check \"acpi-wake-s0-gpe\" on the device (ioreg -p IOACPIPlane -lw0) and that the GPE shows in"
-	echo "\"Wake GPEs armed during halt\", then soak on battery and on AC (see the side effect above)."
+	echo "Add the .aml to EFI/OC/ACPI and config.plist ACPI > Add (next to SSDT-DEEPIDLE) and reboot. Then check"
+	for f in "${WROTE[@]}"; do
+		case "$f" in
+		*LIDWAKE*) echo "  SSDT-LIDWAKE: \"acpi-wake-gpe\" on the lid device (it now has a _PRW);";;
+		*) echo "  $(basename "${f%.dsl}"): \"acpi-wake-s0-gpe\" on the device (the PRW0);";;
+		esac
+	done
+	echo "(ioreg -p IOACPIPlane -lw0), that the GPE shows in \"Wake GPEs armed during halt\", and soak on"
+	echo "battery and on AC (see the side effect above). -s0ixecwake isn't needed with a PRW0 table."
 else
 	rmdir "$OUT" 2>/dev/null
 fi

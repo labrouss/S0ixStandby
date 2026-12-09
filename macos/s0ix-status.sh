@@ -50,15 +50,6 @@ else
   echo "Likely SLP_S0 blockers (IPs still powered at the halt):"
 fi
 echo "$P" | grep '"Last SLP_S0 blockers at halt"' | sed 's/.*= (//; s/)$//; s/"//g; s/^/  /' || true
-# Lid wake: its own _PRW GPE not armed for Deep Idle and no PRW0 yet.
-LIDD=$(echo "$P" | grep -m1 '"Lid device"' | sed -E 's/^[^=]*= "//; s/"$//')
-ARM=$(echo "$P" | grep -m1 '"Wake GPEs armed during halt"')
-LG=$(echo "$LIDD" | grep -oE '_PRW GPE 0x[0-9a-fA-F]+' | grep -oE '0x[0-9a-fA-F]+')
-if [ -n "$LIDD" ] && [ -n "$ARM" ] && echo "$LIDD" | grep -q 'PRW0 none' && \
-   ! echo "$ARM" | grep -qiE "GPE $LG([^0-9a-f]|$)|\(EC\)"; then
-  echo "NOTE: lid ${LIDD%%:*}: its wake GPE${LG:+ $LG} isn't armed for Deep Idle; if opening the lid"
-  echo "  doesn't wake it, run macos/wake-ssdt-gen.sh (writes SSDT-LID-PRW0 / SSDT-LIDWAKE)."
-fi
 echo
 echo "== GPU (-s0ixgpuprobe / -s0ixgpureset)"
 if echo "$P" | grep -q '"GPU registers at wake"'; then
@@ -110,3 +101,6 @@ KL=$(dmesg 2>/dev/null | grep "S0ixStandby:")
 if [ -n "$KL" ]; then echo "$KL" | tail -20
 elif [ "$(id -u)" -ne 0 ]; then echo "  (none: run with sudo for dmesg)"
 else echo "  (no S0ixStandby lines in dmesg or the last 30 min; most appear only with -s0ixdbg)"; fi
+echo
+# What to try next, from the above (macos/s0ix-suggest.sh).
+bash "$(dirname "$0")/s0ix-suggest.sh"
