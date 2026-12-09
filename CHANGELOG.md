@@ -1,6 +1,16 @@
 # Changelog
 
-## 0.7.0 (unreleased)
+## 0.7.1 (unreleased)
+
+- `s0ix-suggest.sh`: compares NVRAM `boot-args` with the running boot
+  (`kern.bootargs`) and reports a difference: a change made with
+  `sudo nvram` that isn't active yet, or one OpenCore will replace at the
+  next boot (NVRAM > Delete). Suggestions follow the running boot.
+- New `docs/STATUS.md`: platforms and results, what is waiting on test
+  results (per issue), and the roadmap (0.8.0: BIOS LPM requirement check
+  in the kext). Linked from the README.
+
+## 0.7.0 (2026-12-09)
 
 - New `macos/s0ix-suggest.sh`, also the last section of `s0ix-status.sh`:
   next steps from what the kext measured, the boot-args, the loaded kexts

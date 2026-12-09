@@ -7,13 +7,15 @@
 #   ./macos/s0ix-suggest.sh
 # Offline / testing: S0IX_IOREG=<ioreg -rd1 -c S0ixStandby -w0 output>,
 # S0IX_PCI=<ioreg -rc IOPCIDevice -w0 -d1 -l output>, S0IX_BOOTARGS="...",
-# S0IX_KEXTS=<kextstat output>.
+# S0IX_KEXTS=<kextstat output>, S0IX_NVRAM="..." (nvram boot-args).
 set -u
 
 if [ -n "${S0IX_IOREG:-}" ]; then P=$(cat "$S0IX_IOREG"); else P=$(ioreg -rd1 -c S0ixStandby -w0 2>/dev/null); fi
 if [ -n "${S0IX_PCI:-}" ]; then PCI=$(cat "$S0IX_PCI"); else PCI=$(ioreg -rc IOPCIDevice -w0 -d1 -l 2>/dev/null); fi
 P=${P//$'\r'/}; PCI=${PCI//$'\r'/}
 BA=${S0IX_BOOTARGS-$(sysctl -n kern.bootargs 2>/dev/null)}
+# NVRAM boot-args: what the next boot gets unless OpenCore replaces them.
+NV=${S0IX_NVRAM-$(nvram boot-args 2>/dev/null | cut -f2-)}
 if [ -n "${S0IX_KEXTS:-}" ]; then KX=$(cat "$S0IX_KEXTS"); else KX=$(kextstat 2>/dev/null || kmutil showloaded 2>/dev/null); fi
 
 N=0
@@ -36,6 +38,22 @@ DEVS=$(printf '%s\n' "$PCI" | awk '
 	/"pcidebug" = "/ { match($0,/"[0-9]+:[0-9]+:[0-9]+/); loc=substr($0,RSTART+1,RLENGTH-1) }
 	END { if (v!="") print loc, v ":" d, c }')
 has_dev() { printf '%s\n' "$DEVS" | grep -qiE "$1"; }       # regex on "loc vid:did class"
+
+# Running boot vs NVRAM: suggestions follow this boot; a difference means a
+# change made since boot (sudo nvram ...) that isn't active yet, or one that
+# OpenCore will replace at the next boot (NVRAM > Delete lists boot-args).
+if [ -n "$BA" ] && [ -n "$NV" ]; then
+	only_nv=$(comm -13 <(printf '%s\n' $BA | sort -u) <(printf '%s\n' $NV | sort -u) | tr '\n' ' ')
+	only_ba=$(comm -23 <(printf '%s\n' $BA | sort -u) <(printf '%s\n' $NV | sort -u) | tr '\n' ' ')
+	if [ -n "${only_nv// /}${only_ba// /}" ]; then
+		L=("The boot-args in NVRAM differ from the ones this boot used (suggestions below follow this boot).")
+		[ -n "${only_nv// /}" ] && L+=("In NVRAM, not active yet: ${only_nv% }")
+		[ -n "${only_ba// /}" ] && L+=("Active now, not in NVRAM: ${only_ba% }")
+		L+=("Reboot to apply. With OpenCore, config.plist NVRAM > Add (7C436110-…-boot-args) is what normally")
+		L+=("ends up here: if NVRAM > Delete lists boot-args, a change made with 'sudo nvram' is replaced at boot.")
+		say "${L[@]}"
+	fi
+fi
 
 HALT=$(prop "Last halt C-state percent"); [ -z "$HALT" ] && HALT=$(prop "Last C-state percent")
 CC7=$(num "$HALT" "CC7 \\(boot core\\)"); CC6=$(num "$HALT" "CC6 \\(boot core\\)"); PC10=$(num "$HALT" "PC10")

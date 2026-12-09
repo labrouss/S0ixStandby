@@ -15,6 +15,8 @@ HP EliteBook 840 G8 (Tiger Lake), macOS Tahoe 26.7.3, OpenCore 1.0.8.
 
 ## What works
 
+Per-platform status, open tests and the roadmap: [docs/STATUS.md](docs/STATUS.md).
+
 | | Result on the test machine |
 |---|---|
 | Sleep | Deep Idle (`IOPMSystemSleepType` 7) from the Apple menu, the power button, closing the lid or idle sleep; session kept |
@@ -249,6 +251,7 @@ make DEBUG=1  # build/Debug/S0ixStandby.kext
 
 | File | Contents |
 |---|---|
+| [docs/STATUS.md](docs/STATUS.md) | **Status and roadmap:** platforms and results, what's waiting on tests, what's next |
 | [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md) | **Start here:** what the SSDT and the kext do, sleep/wake sequence, reports, boot-args |
 | [docs/FINDINGS.md](docs/FINDINGS.md) | Everything measured so far (S3 failure, Linux S0ix, Deep Idle, blockers, the WhateverXe wake fix §9, real SLP_S0 §14, S0i3.0 §15, itlwm and CNVi §16) |
 | [docs/TESTING.md](docs/TESTING.md) | Test procedures, wake failure protocol, results log |
