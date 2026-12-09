@@ -1,6 +1,14 @@
 # Changelog
 
-## 0.7.1 (unreleased)
+## 0.7.2 (unreleased)
+
+- `s0ix-suggest.sh`: macOS grep rejected an empty alternative in the filter
+  for "Also listed" blocks (`grep: empty (sub)expression`); fixed.
+- HP 840 G8, 0.6.29 + WhateverXe 0.8.7: 20.7 h clamshell on AC, 44 macOS
+  maintenance dark wakes, all re-slept, no GPU restart, without
+  `-s0ixacnortc` (README known limitations, STATUS).
+
+## 0.7.1 (2026-12-09)
 
 - `s0ix-suggest.sh`: compares NVRAM `boot-args` with the running boot
   (`kern.bootargs`) and reports a difference: a change made with

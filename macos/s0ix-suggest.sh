@@ -154,7 +154,7 @@ for b in $BLK; do
 	*) other="$other $b" ;;
 	esac
 done
-other=$(printf '%s' "$other" | tr ' ' '\n' | grep -vE '^(CSE|CSME_.*|PMC|OPI-DMI|SPI/eSPI|P2SB|PSF[0-9]|SBR[0-9]|Fuse|NPK_.*|EXI|SMB|LPC|USB3_OTG|RES_.*|)$' | tr '\n' ' ')
+other=$(printf '%s' "$other" | tr ' ' '\n' | grep -vE -e '^(CSE|CSME_.*|PMC|OPI-DMI|SPI/eSPI|P2SB|PSF[0-9]|SBR[0-9]|Fuse|NPK_.*|EXI|SMB|LPC|USB3_OTG|RES_.*)$' -e '^$' | tr '\n' ' ')
 [ -n "${other// /}" ] && say "Also listed:${other% }. No specific hint; compare with the BIOS requirement table (FINDINGS §17)."
 
 if [ $SLP -eq 0 ] && [ -n "$PC10" ] && [ "$PC10" -ge 90 ]; then

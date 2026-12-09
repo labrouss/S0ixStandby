@@ -1,7 +1,7 @@
 # Status and roadmap
 
 Where S0ixStandby stands, what is waiting on test results, and where it goes
-next. Updated with each release; as of **0.7.1 (2026-12-09)**. Details per
+next. Updated with each release; as of **0.7.2 (2026-12-09)**. Details per
 machine are in the README platform table, the measurements in
 [FINDINGS](FINDINGS.md).
 
@@ -11,7 +11,7 @@ machine are in the README platform table, the measurements in
 
 | Platform | Machine | Status |
 |---|---|---|
-| Tiger Lake | HP EliteBook 840 G8 (maintainer) | ✅ SLP_S0 ~99 %, mostly **S0i3.0**, about 0.2–0.6 %/h on battery |
+| Tiger Lake | HP EliteBook 840 G8 (maintainer) | ✅ SLP_S0 ~99 %, mostly **S0i3.0**, about 0.2–0.6 %/h on battery; 20.7 h clamshell on AC with 44 maintenance dark wakes, no hang (0.6.29) |
 | Raptor Lake-U | Dell Latitude 5540 ([#9](https://github.com/labrouss/S0ixStandby/issues/9)) | ✅ **S0i2.0** with Wi-Fi on: Ice Lake spoof, I219 ULP (`-s0ixlanulp`), AppleSDXC, ForbiddenItlwm |
 | Raptor Lake-U | ThinkPad L13 Yoga Gen 4 ([#9](https://github.com/labrouss/S0ixStandby/issues/9)) | ✅ **S0i2.0 97.8 %**, lid wake (SSDT-LID-PRW0) and power-button wake |
 | Raptor Lake-H | Huawei MateBook 16s ([#25](https://github.com/labrouss/S0ixStandby/issues/25)), LG gram | ✅ S0i3.0 ~98 % |
@@ -33,7 +33,7 @@ machine are in the README platform table, the measurements in
 
 | Item | Issue | Waiting for |
 |---|---|---|
-| HP 840 G8 overnight on 0.7.x | — | `s0ix-test.sh night` on battery |
+| HP 840 G8 drain on 0.7.x (AC night done: clean) | — | `s0ix-test.sh night` on battery, starting below 99 % |
 | Dell power LED off in sleep (`EISC` calls around `PEPD._DSM`) | [#9](https://github.com/labrouss/S0ixStandby/issues/9) | SSDT source and OpenCore patch |
 | Ethernet link after wake with `-s0ixlanulp` | [#9](https://github.com/labrouss/S0ixStandby/issues/9) | link check; Linux WoL mode |
 | I219 PHY flow (rollback, `-s0ixlansmbfirst`) | [#14](https://github.com/labrouss/S0ixStandby/issues/14) | test results |
