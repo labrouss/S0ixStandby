@@ -12,6 +12,7 @@ sleep and what to try next. Read-only, no root, macOS 13 or newer.
 | What to try next | every suggestion and the S0ixStandby flags already set |
 | Details | everything `s0ix-status.sh` shows, grouped the same way: sleep measurement, SLP_S0 blockers (at the halt and live), wake, devices, GPU (and WhateverXe's retained-GT flag), display power, PCIe link PM and PMC LTR, `_DSM` / CPU / HPET, sleep trace, the kext's recent log; any new property under "Other"; with a filter |
 | Setup check | kext / app / scripts, Deep Idle, CPU model, blocker map, `_DSM`, LPIT, HPET, power button, Wi-Fi driver, boot-args this boot vs NVRAM |
+| GPU restart | after a `.gpuRestart` in this boot: a banner and a warning icon, and WhateverXe's hang record saved to `~/Library/Application Support/S0ixStandby/gpu-hang-<time>.txt` before a reboot loses it |
 | Report for GitHub | `s0ix-status.sh` with UUIDs, kernel addresses, user and computer name and serials removed, ready to paste |
 
 It refreshes every 2 minutes, after each wake and on demand.

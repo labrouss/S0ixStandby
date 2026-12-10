@@ -14,6 +14,8 @@ struct MenuContent: View {
                 Text(versionLine).font(.caption).foregroundStyle(.secondary)
             }
 
+            if let h = model.gpuHang { GpuHangBanner(hang: h) }
+
             StatusCard(summary: model.summary, sinceBoot: model.sinceBoot)
 
             if model.summary.level != .none {

@@ -93,6 +93,8 @@ struct LastSleepView: View {
                 StatusPill(level: s.level, text: s.headline)
             }
 
+            if let h = model.gpuHang { GpuHangBanner(hang: h) }
+
             if s.level != .none {
                 HStack(spacing: 12) {
                     MetricTile(label: "SLP_S0", value: slpS0Text, large: true)

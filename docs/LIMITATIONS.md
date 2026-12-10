@@ -1,5 +1,9 @@
 # Known limitations
 
+After a GPU restart (a `.gpuRestart` report), the app shows a banner and
+saves WhateverXe's hang record by itself (0.8.3+); without the app, run
+`sudo bash macos/wex-csb-failure.sh > ~/csb.txt` before rebooting.
+
 What doesn't work, or works only with care, and what to do about it.
 
 | | |

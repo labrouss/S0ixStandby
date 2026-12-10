@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 struct StatusCard: View {
@@ -124,5 +125,37 @@ struct SuggestionCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 8).fill(Theme.warn.opacity(0.10)))
         .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.warn.opacity(0.30)))
+    }
+}
+
+/// Shown after a GPU restart in this boot.
+struct GpuHangBanner: View {
+    let hang: GpuHang
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Label("GPU restart at \(hang.time.formatted(date: .omitted, time: .shortened))",
+                  systemImage: "exclamationmark.octagon")
+                .font(.callout.weight(.semibold))
+                .foregroundStyle(Theme.bad)
+            Text("Don't sleep the machine in this state; reboot when convenient.")
+                .font(.caption)
+            if let path = hang.savedRecord {
+                HStack {
+                    Text("Hang record saved for WhateverXe #203.").font(.caption).foregroundStyle(.secondary)
+                    Button("Show in Finder") {
+                        NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
+                    }
+                    .buttonStyle(.link).font(.caption)
+                }
+            }
+            if let n = hang.note {
+                Text(n).font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 8).fill(Theme.bad.opacity(0.10)))
+        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.bad.opacity(0.35)))
     }
 }

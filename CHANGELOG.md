@@ -13,6 +13,13 @@ App:
   the record was written) are added with length, AC / battery, dark wakes
   and wake source; SLP_S0 and substates only for sleeps the app saw. A sleep
   the app records replaces its log entry.
+- **GPU restart watch:** a `.gpuRestart` report from this boot shows a
+  banner in the menu and the window ("don't sleep the machine; reboot when
+  convenient") and a warning icon in the menu bar, and the app saves
+  WhateverXe's first-hang record at once with `wex-csb-failure.sh` (no root,
+  kernel addresses masked) to
+  `~/Library/Application Support/S0ixStandby/gpu-hang-<time>.txt`, before a
+  reboot loses it (WhateverXe #203). Once per hang.
 - App Nap kept off while a sleep is being recorded; each step logged
   (`log show --predicate 'subsystem == "com.labrouss.S0ixStandbyApp"'`).
 

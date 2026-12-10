@@ -32,6 +32,8 @@ final class AppModel: ObservableObject {
     /// Every property the kext publishes (Details pane).
     @Published private(set) var props: [String: Any] = [:]
     @Published private(set) var gpuHook = "not reported"
+    /// A GPU restart in this boot, with WhateverXe's hang record saved.
+    @Published private(set) var gpuHang: GpuHang?
     @Published private(set) var sinceBoot: SinceBoot?
     @Published private(set) var refreshing = false
     @Published private(set) var lastRefresh: Date?
@@ -98,6 +100,7 @@ final class AppModel: ObservableObject {
     ///   MenuIdle    (outline moon)       no sleep measured yet
     ///   shallow keeps the warning triangle (menuSymbol)
     var menuImage: NSImage? {
+        if gpuHang != nil { return nil }   // the warning symbol instead
         let name: String
         switch summary.level {
         case .deep: name = "MenuArmed"
@@ -112,6 +115,7 @@ final class AppModel: ObservableObject {
     }
 
     var menuSymbol: String {
+        if gpuHang != nil { return "exclamationmark.octagon" }
         switch summary.level {
         case .deep: return "moon.zzz.fill"
         case .pc10: return "moon.zzz"
@@ -204,6 +208,7 @@ final class AppModel: ObservableObject {
         var suggestError: String?
         var props: [String: Any]
         var gpuHook: String
+        var gpuHang: GpuHang?
         var setup: Setup
         var sinceBoot: SinceBoot?
         var logged: [SleepRecord]
@@ -238,6 +243,7 @@ final class AppModel: ObservableObject {
                          suggestError: sg.error,
                          props: k.props,
                          gpuHook: DetailSections.whateverXeHook(),
+                         gpuHang: GpuHang.check(),
                          setup: setup,
                          sinceBoot: pm.sinceBoot,
                          logged: pm.sleeps)
@@ -250,6 +256,7 @@ final class AppModel: ObservableObject {
         suggestError = c.suggestError
         props = c.props
         gpuHook = c.gpuHook
+        gpuHang = c.gpuHang
         setup = c.setup
         sinceBoot = c.sinceBoot
         let merged = HistoryStore.merge(history, with: c.logged)
