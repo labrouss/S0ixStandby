@@ -9,10 +9,10 @@ src() { if [ -n "${IOREG_FILE:-}" ]; then cat "$IOREG_FILE"; else ioreg -lw0 -d 
 OUT=$(src)
 
 echo "== presence =="
-for k in TGLCSB12Live TGLCSBFailure0 TGLHangPreStopReady TGLHangBatchCaptureReady; do
+for k in TGLCSB12Live TGLCSBFailure0 TGLHangPreStop0 TGLSubmitHistory0 TGLHangPreStopReady TGLHangBatchCaptureReady; do
   v=$(printf '%s\n' "$OUT" | grep -m1 "\"$k\" = " | sed -E 's/.*" = //')
   case "$k" in
-    TGLCSBFailure0|TGLCSB12Live) [ -n "$v" ] && echo "$k: present" || echo "$k: absent";;
+    TGLCSBFailure0|TGLCSB12Live|TGLHangPreStop0|TGLSubmitHistory0) [ -n "$v" ] && echo "$k: present" || echo "$k: absent";;
     *) echo "$k: ${v:-absent}";;
   esac
 done

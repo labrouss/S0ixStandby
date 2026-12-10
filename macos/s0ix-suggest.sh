@@ -250,7 +250,11 @@ for b in $BLK; do
 		L=("LPSS $ctx: an I2C/UART/SPI controller is on, usually the I2C touchpad or touchscreen.")
 		D0=$(prop "PCIe link PM at sleep" | sed 's/^(//; s/)$//; s/","/\n/g; s/"//g' | grep -E '^00:(15|19|1e)\.[0-9] [^,]* D0' | awk '{print $1}' | tr '\n' ' ')
 		[ -n "${D0// /}" ] && L+=("Still in D0 at the sleep: ${D0% } (00:15.x / 00:19.x are the I2C controllers).")
-		kext 'VoodooI2C' && L+=("VoodooI2C is loaded: test one sleep without it (a USB mouse) to see whether LPSS leaves the list.")
+		if arg -s0ixlpssd3; then
+			L+=("-s0ixlpssd3 is set: see 'LPSS PCI power state' for what was in D3hot during the halt.")
+		else
+			kext 'VoodooI2C' && L+=("VoodooI2C is loaded, so -s0ixd3 skips its controller: try -s0ixlpssd3 (experimental) for D3hot during the halt.")
+		fi
 		[ -z "${D0// /}" ] && ! arg -s0ixpcidump && L+=("Boot once with -s0ixpcidump to see which controller stays in D0.")
 		say "${L[@]}" ;;
 	SDX|EMMC) say "$b $ctx: the SD/eMMC controller. Give it its driver, or -s0ixd3 if it has none." ;;

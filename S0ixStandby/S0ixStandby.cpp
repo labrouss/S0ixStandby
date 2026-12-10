@@ -46,6 +46,9 @@
 //              -s0ixlansmbfirst  with -s0ixlans0ix: force SMBus before the K1 writes
 //              -s0ixlanulp       with -s0ixlans0ix: PHY ULP over the ME (ADP+ I219, ME valid)
 //              -s0ixlanphyreach  with -s0ixlans0ix: LANPHYPC toggle when the PHY doesn't answer
+//              -s0ixlpssd3 Intel LPSS functions (I2C, UART, SPI) left in D0 by their
+//                          driver to D3hot for the Deep Idle halt, header and LPSS
+//                          private registers restored at wake (S0ixLpss.cpp, #7)
 //              -s0ixlans0ix  -s0ixlanpm plus the e1000e S0ix entry/exit flow for
 //                          the PCH I219 (S0ixPci.cpp, #14)
 //              -s0ixpcidump  read-only PCIe link PM and PMC LTR report (S0ixPci.cpp)
@@ -372,6 +375,7 @@ bool S0ixStandby::start(IOService *provider)
 	lanUlp = bootArg("-s0ixlanulp");
 	lanPhyReach = bootArg("-s0ixlanphyreach");
 	lanPM = bootArg("-s0ixlanpm") || lanS0ix;
+	lpssPM = bootArg("-s0ixlpssd3");
 	pciDump = bootArg("-s0ixpcidump");
 	l12Enabled = bootArg("-s0ixl12");
 	l12ClkPM = l12Enabled && bootArg("-s0ixclkpm");
@@ -594,6 +598,8 @@ void S0ixStandby::free()
 	OSSafeReleaseNULL(ishMap);
 	OSSafeReleaseNULL(ishDev);
 	for (uint32_t k = 0; k < lanCount; k++) { OSSafeReleaseNULL(lan[k].map); OSSafeReleaseNULL(lan[k].dev); }
+	for (uint32_t k = 0; k < lpssCount; k++) { OSSafeReleaseNULL(lpss[k].map); OSSafeReleaseNULL(lpss[k].dev); }
+	lpssCount = 0;
 	for (uint32_t k = 0; k < pciCount; k++) OSSafeReleaseNULL(pci[k].dev);
 	pciCount = 0;
 	OSSafeReleaseNULL(ltrWMap);
@@ -2496,6 +2502,7 @@ void S0ixStandby::battTimerFired(OSObject *owner, IOTimerEventSource *sender)
 		if (self->ishPM) self->setupIshPM();
 		if (self->solPM) self->setupSolPM();
 		if (self->lanPM) self->setupLanPM();
+		if (self->lpssPM) self->setupLpssPM();
 		if (self->pciDump || self->l12Enabled) self->setupPciDump();
 		self->publishLog();
 		sender->setTimeoutMS(60000);
@@ -2529,6 +2536,7 @@ void S0ixStandby::onSleep()
 	if (lastSleepType == kSleepTypeDeepIdle) ishSleep(); else ishSleepValid = false;
 	if (lastSleepType == kSleepTypeDeepIdle) solSleep();
 	if (lastSleepType == kSleepTypeDeepIdle) lanSleep(); else lanSleepValid = false;
+	if (lastSleepType == kSleepTypeDeepIdle) lpssSleep(); else lpssSleepValid = false;
 	if (lastSleepType == kSleepTypeDeepIdle) ltrIgnoreSleep();
 	if (lastSleepType == kSleepTypeDeepIdle && l12Enabled) l12Apply(); else l12Ran = false;
 	if (pciDump) pciSleep();
@@ -2605,6 +2613,7 @@ void S0ixStandby::onWake()
 	ishWake();
 	solWake();
 	lanWake();
+	lpssWake();
 	// Before any driver wakes: Apple's accelerator restarts the engines later.
 	if (gpuMMIO) {
 		dispCapture(dispAtWake, &dispAtSleep);
@@ -2778,6 +2787,7 @@ void S0ixStandby::publish()
 	publishLog();
 	if (hpetReg) { uint32_t m = 0; hpetClearMatches(&m, false); publishHpet(m); }
 	lanLate();
+	lpssLate();
 	if (pciDump && pciCount) {
 		publishPci("PCIe link PM at sleep", true);
 		for (uint32_t k = 0; k < pciCount; k++) pciCapture(pci[k]);

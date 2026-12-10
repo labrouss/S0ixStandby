@@ -1,6 +1,30 @@
 # Changelog
 
-## 0.9.0 (unreleased)
+## 0.9.1 (unreleased)
+
+- `-s0ixlpssd3` (opt-in, keenerdavid18, PR #27, #7): Intel LPSS functions
+  (I2C, UART, SPI on 00:15.x / 00:19.x / 00:1e.x) left in D0 by their driver
+  go to D3hot for the Deep Idle halt, with the config header and the LPSS
+  private registers (BAR0 + 0x200) saved and restored at wake, for
+  `LPSS_PG_STS`. New `LPSS PCI PM` / `LPSS PCI power state` properties.
+  ThinkPad E16 Gen 3 (VoodooI2C touchpad): `LPSS_PG_STS` and `IS_D3_STS` met
+  at the halt, touchpad fine after every wake. On merge: room for all 12
+  possible functions, maps released at stop.
+- I219 S0ix flow (`-s0ixlans0ix`, driver path, #14): the PHY's SMBus force
+  (`CV_SMB_CTRL`) moves its management interface to SMBus at once, so the
+  MDIC write that sets it may not complete. As in Linux, its status is now
+  ignored, `CTRL_EXT.FORCE_SMBUS` follows right after, and a read back on the
+  new path decides. Before, the missing completion counted as a failure, the
+  MAC was never forced, and the PHY looked gone (rollback failed too). The
+  rollback and the exit flow restore in reverse entry order and switch the
+  MAC together with the PHY's force bit (the exit used to unforce the PHY
+  before the CGFREG / PM_CTRL writes).
+- `s0ix-suggest.sh`: with LPSS blocking and VoodooI2C loaded, suggests
+  `-s0ixlpssd3`.
+- docs: the ThinkPad E16 Gen 3 is Raptor Lake-H (Core 7 240H, 8086:A7AB,
+  ADP PCH), not Alder Lake-P.
+
+## 0.9.0 (2026-12-10)
 
 - `-s0ixecfilter` / `s0ixecignore=<list>` (opt-in, keenerdavid18, #7): EC
   event filter inside Deep Idle. When only the EC GPE ended the halt and every
@@ -25,6 +49,9 @@
   `s0ix-suggest.sh` suggests the flag when the entry was skipped this way.
   keenerdavid18 traced the cause on an I219-V (E16): the firmware leaves the
   PHY unreachable even with no driver loaded.
+- `wex-csb-failure.sh` (and so the app's GPU restart watch) also reports
+  whether WhateverXe's `TGLHangPreStop0` and `TGLSubmitHistory0` are present
+  (WhateverXe #203).
 - docs/PLATFORMS and STATUS: ThinkPad E16 Gen 3 (NootedGreen): PC10 99 %,
   1.70 W, SLP_S0 left only on the I219 (#7, #14).
 

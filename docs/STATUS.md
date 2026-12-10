@@ -1,7 +1,7 @@
 # Status and roadmap
 
 Where S0ixStandby stands, what is waiting on test results, and where it goes
-next. Updated with each release; as of **0.9.0 (2026-12-10)**. Details per
+next. Updated with each release; as of **0.9.1 (2026-12-10)**. Details per
 machine are in [PLATFORMS](PLATFORMS.md), the measurements in
 [FINDINGS](FINDINGS.md).
 
@@ -16,7 +16,7 @@ machine are in [PLATFORMS](PLATFORMS.md), the measurements in
 | Raptor Lake-U | ThinkPad L13 Yoga Gen 4 ([#9](https://github.com/labrouss/S0ixStandby/issues/9)) | ✅ **S0i2.0 97.8 %**, lid wake (SSDT-LID-PRW0) and power-button wake |
 | Raptor Lake-H | Huawei MateBook 16s ([#25](https://github.com/labrouss/S0ixStandby/issues/25)), LG gram | ✅ S0i3.0 ~98 % |
 | Alder Lake-P | ASUS VivoBook K3402ZA ([#19](https://github.com/labrouss/S0ixStandby/issues/19)) | ✅ SLP_S0 99.9 % without itlwm |
-| Alder Lake-P | ThinkPad E16 Gen 3, NootedGreen ([#7](https://github.com/labrouss/S0ixStandby/issues/7)) | 🟡 PC10 99 %, 1.70 W; SLP_S0 0, left: GbE (I219 PHY, #14); EC dark wakes solved with `-s0ixecfilter` |
+| Raptor Lake-H | ThinkPad E16 Gen 3, NootedGreen ([#7](https://github.com/labrouss/S0ixStandby/issues/7)) | 🟡 PC10 99 %, 1.70 W; SLP_S0 0, left: GbE (I219 PHY, #14); EC dark wakes solved with `-s0ixecfilter` |
 | Comet Lake | ThinkPad T14 Gen 1 and others ([#22](https://github.com/labrouss/S0ixStandby/issues/22)) | 🟡 PC10 99 %, SLP_S0 0; blocker map new in 0.7.0, not yet confirmed on hardware |
 
 ### Tools and tables

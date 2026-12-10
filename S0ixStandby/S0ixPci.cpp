@@ -471,6 +471,23 @@ static bool e1kReachPhy(volatile uint32_t *m, char *what, size_t cap)
 	return reached;
 }
 
+// e1000e_s0ix_entry/exit_flow: the PHY's SMBus force (CV_SMB_CTRL bit 0)
+// moves the PHY's management interface to SMBus at once, so the MDIC write
+// that sets or clears it may not complete on the old path (#14, 0.9.1).
+// Linux ignores that write's status and sets CTRL_EXT.FORCE_SMBUS to match
+// right after. Same here, then a read back on the new path tells whether the
+// PHY took it.
+static bool e1kSmbSet(volatile uint32_t *m, uint16_t val)
+{
+	const bool force = val & kSmbForce;
+	uint16_t v = val;
+	(void)e1kPhy(m, kPhySmb, true, v);
+	e1kSet(m, kE1kCtrlExt, force ? kE1kForceSmbus : 0, force ? 0 : kE1kForceSmbus);
+	IODelay(100);
+	uint16_t r = 0;
+	return e1kPhy(m, kPhySmb, false, r) && r != 0xFFFF && ((r & kSmbForce) != 0) == force;
+}
+
 // e1000e_s0ix_entry_flow(). Returns a short note. If the PHY part fails the
 // whole entry is skipped (l.s0ixSkipped): the MAC part alone kept the package
 // at PC8 instead of PC10 on an I219-V (#14).
@@ -537,26 +554,37 @@ const char *S0ixStandby::i219Entry(LanDev &l)
 				for (int k = 0; k < kRegs && phyOk; k++) {
 					int i = order[k];
 					uint16_t v = want[i];
+					if (i == kSmb) {
+						// The PHY may switch to SMBus before the write completes:
+						// count it as written, force the MAC too, then read back.
+						written[i] = true; macSmb = true;
+						if (!e1kSmbSet(m, v)) { phyOk = false; failAt = i; failWrite = true; break; }
+						continue;
+					}
 					if (!e1kPhy(m, kReg[i], true, v)) { phyOk = false; failAt = i; failWrite = true; break; }
 					written[i] = true;
-					if (i == kSmb) { e1kSet(m, kE1kCtrlExt, kE1kForceSmbus, 0); macSmb = true; }
 				}
-			}
-			if (!phyOk && failWrite) {
-				// Put back exactly what was there, newest first.
-				bool back = false;
-				for (int t = 0; t < 3 && !back; t++) {
-					if (t) IODelay(10000);
-					back = true;
-					for (int i = kRegs - 1; i >= 0; i--) {
-						if (!written[i]) continue;
-						uint16_t v = orig[i];
-						if (e1kPhy(m, kReg[i], true, v)) written[i] = false; else back = false;
+				if (!phyOk && failWrite) {
+					// Put back exactly what was there, newest first, the MAC side
+					// of the SMBus force following the PHY's.
+					bool back = false;
+					for (int t = 0; t < 3 && !back; t++) {
+						if (t) IODelay(10000);
+						if (written[kSmb]) e1kSet(m, kE1kCtrlExt, kE1kForceSmbus, 0);
+						back = true;
+						for (int k = kRegs - 1; k >= 0; k--) {
+							int i = order[k];
+							if (!written[i]) continue;
+							uint16_t v = orig[i];
+							bool ok = i == kSmb ? e1kSmbSet(m, v) : e1kPhy(m, kReg[i], true, v);
+							if (ok) written[i] = false; else back = false;
+						}
 					}
+					rollback = back ? ", PHY rolled back" : ", PHY rollback FAILED";
 				}
-				rollback = back ? ", PHY rolled back" : ", PHY rollback FAILED";
 			}
-			if (!phyOk && macSmb) e1kSet(m, kE1kCtrlExt, 0, kE1kForceSmbus);
+			// Unforce the MAC only if the PHY is unforced too, so the two stay matched.
+			if (!phyOk && macSmb && !written[kSmb]) e1kSet(m, kE1kCtrlExt, 0, kE1kForceSmbus);
 			e1kSwflag(m, false);
 		}
 		l.s0ixPhyOk = phyOk;
@@ -631,9 +659,18 @@ const char *S0ixStandby::i219Exit(LanDev &l)
 			if (e1kSwflag(m, true)) {
 				// The driver's own values from before the entry (0.6.18); Linux
 				// writes fixed exit values instead (e1kPhyRestore).
+				// Reverse of the entry order; while the SMBus force is on, the
+				// MAC must be forced too, so the two change together (0.9.1:
+				// unforcing the PHY first left CGFREG/PM_CTRL unreachable).
 				static const uint16_t *const kReg[4] = { kPhyPmCtrl, kPhyCgf, kPhySmb, kPhyDft };
+				static const int kLinux[4] = { 0, 1, 2, 3 }, kSmbFirst[4] = { 2, 0, 1, 3 };
+				const int *order = lanSmbFirst ? kSmbFirst : kLinux;
 				bool ok = true;
-				for (int i = 3; i >= 0 && ok; i--) { uint16_t v = l.s0ixPhyOrig[i]; ok = e1kPhy(m, kReg[i], true, v); }
+				for (int k = 3; k >= 0 && ok; k--) {
+					const int i = order[k];
+					uint16_t v = l.s0ixPhyOrig[i];
+					ok = i == 2 ? e1kSmbSet(m, v) : e1kPhy(m, kReg[i], true, v);
+				}
 				e1kSwflag(m, false);
 				if (!ok) note = "S0ix exit: PHY write failed";
 			} else {
