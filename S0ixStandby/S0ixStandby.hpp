@@ -324,6 +324,24 @@ private:
 	void lanSleep();
 	void lanWake();
 	void lanLate();
+	// -s0ixlpssd3 (S0ixLpss.cpp): Intel LPSS functions (I2C/UART/SPI) in D3hot for the Deep Idle halt
+	static constexpr uint32_t kMaxLpss = 8;
+	struct LpssDev {
+		IOPCIDevice *dev;
+		IOMemoryMap *map;
+		volatile uint32_t *reg;     // BAR0 (LPSS private registers at 0x200)
+		UInt8 pmCap, slot, fn;
+		uint16_t did, pmSleep, pmHalt, pmWake;
+		uint32_t cfg[16], priv[9];
+		bool d3Set, privSaved, restored;
+	};
+	LpssDev lpss[kMaxLpss] {};
+	uint32_t lpssCount {0};
+	bool lpssPM {false}, lpssSearched {false}, lpssSleepValid {false};
+	void setupLpssPM();
+	void lpssSleep();
+	void lpssWake();
+	void lpssLate();
 	void solSleep();
 	void solWake();
 	void hdaSleep();

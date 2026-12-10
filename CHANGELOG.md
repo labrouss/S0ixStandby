@@ -2,6 +2,13 @@
 
 ## 0.9.0 (unreleased)
 
+- `-s0ixlpssd3` (opt-in, keenerdavid18, #7): Intel LPSS functions (I2C,
+  UART, SPI) left in D0 by their driver go to D3hot for the Deep Idle halt,
+  with the config header and the LPSS private registers (BAR0 + 0x200) saved
+  and restored at wake, for `LPSS_PG_STS`. New `LPSS PCI PM` / `LPSS PCI power
+  state` properties. ThinkPad E16 Gen 3 (VoodooI2C touchpad): LPSS_PG_STS and
+  IS_D3_STS met at the halt, touchpad fine after every wake.
+
 - `-s0ixecfilter` / `s0ixecignore=<list>` (opt-in, keenerdavid18, #7): EC
   event filter inside Deep Idle. When only the EC GPE ended the halt and every
   EC query on it is on the list (battery, AC, thermal ...), the active action
