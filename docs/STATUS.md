@@ -1,7 +1,7 @@
 # Status and roadmap
 
 Where S0ixStandby stands, what is waiting on test results, and where it goes
-next. Updated with each release; as of **0.8.2 (2026-12-09)**. Details per
+next. Updated with each release; as of **0.9.0 (2026-12-10)**. Details per
 machine are in [PLATFORMS](PLATFORMS.md), the measurements in
 [FINDINGS](FINDINGS.md).
 
@@ -16,7 +16,7 @@ machine are in [PLATFORMS](PLATFORMS.md), the measurements in
 | Raptor Lake-U | ThinkPad L13 Yoga Gen 4 ([#9](https://github.com/labrouss/S0ixStandby/issues/9)) | ✅ **S0i2.0 97.8 %**, lid wake (SSDT-LID-PRW0) and power-button wake |
 | Raptor Lake-H | Huawei MateBook 16s ([#25](https://github.com/labrouss/S0ixStandby/issues/25)), LG gram | ✅ S0i3.0 ~98 % |
 | Alder Lake-P | ASUS VivoBook K3402ZA ([#19](https://github.com/labrouss/S0ixStandby/issues/19)) | ✅ SLP_S0 99.9 % without itlwm |
-| Alder Lake-P | ThinkPad E16, NootedGreen ([#7](https://github.com/labrouss/S0ixStandby/issues/7)) | 🟡 PC10 99 %, 1.70 W, SLP_S0 0 |
+| Alder Lake-P | ThinkPad E16 Gen 3, NootedGreen ([#7](https://github.com/labrouss/S0ixStandby/issues/7)) | 🟡 PC10 99 %, 1.70 W; SLP_S0 0, left: GbE (I219 PHY, #14); EC dark wakes solved with `-s0ixecfilter` |
 | Comet Lake | ThinkPad T14 Gen 1 and others ([#22](https://github.com/labrouss/S0ixStandby/issues/22)) | 🟡 PC10 99 %, SLP_S0 0; blocker map new in 0.7.0, not yet confirmed on hardware |
 
 ### Tools and tables
@@ -38,8 +38,7 @@ machine are in [PLATFORMS](PLATFORMS.md), the measurements in
 | Dell power LED off in sleep (`EISC` calls around `PEPD._DSM`) | [#9](https://github.com/labrouss/S0ixStandby/issues/9) | SSDT source and OpenCore patch |
 | Ethernet link after wake with `-s0ixlanulp` | [#9](https://github.com/labrouss/S0ixStandby/issues/9) | link check; Linux WoL mode |
 | I219 PHY flow (rollback, `-s0ixlansmbfirst`) | [#14](https://github.com/labrouss/S0ixStandby/issues/14) | test results |
-| E16 SLP_S0: CNVI, USB2_SUS, MPHY requests | [#7](https://github.com/labrouss/S0ixStandby/issues/7) | Linux `substate_requirements` comparison |
-| EC battery events dark-waking with the lid GPE armed | [#7](https://github.com/labrouss/S0ixStandby/issues/7) | a filter proposal |
+| E16 SLP_S0: only GbE left (Linux comparison done) | [#7](https://github.com/labrouss/S0ixStandby/issues/7), [#14](https://github.com/labrouss/S0ixStandby/issues/14) | the I219 PHY fix |
 | Comet Lake SLP_S0 and the new blocker map | [#22](https://github.com/labrouss/S0ixStandby/issues/22) | `s0ix-status.sh` on 0.7.x |
 | Dark internal panel after wake | [#24](https://github.com/labrouss/S0ixStandby/issues/24) | which wake source; `-s0ixpwrbtnwake` |
 | GPU CSB stall while awake | [WhateverXe #203](https://github.com/b00t0x/WhateverXe/issues/203) | a natural hang read with `wex-csb-failure.sh` |
@@ -52,7 +51,6 @@ machine are in [PLATFORMS](PLATFORMS.md), the measurements in
 | 0.8.x | App: "Generate SSDT" for the lid / power-button table, start at login | History came in 0.8.1, the README restructure in 0.8.2 |
 | **0.9.0** | **BIOS LPM requirement check in the kext**: read the substate requirement table and name the *required* bits still missing at the halt | replaces the rough blocker list; this comparison found the Latitude 5540's last blockers ([FINDINGS §17](FINDINGS.md)) |
 | **0.9.0** | `s0ix-suggest` (and so the app) driven by those required bits | suggestions only for real blockers |
-| later | EC query filter at the wake action, opt-in | dark wakes from EC battery notifications (#7) |
 | later | I219 ULP without ME firmware (PHY path) | only if a machine needs it |
 | not planned | lid wake on the HP 840 G8 | EC dark wakes there led to GPU hangs; needs the WhateverXe fix first |
 

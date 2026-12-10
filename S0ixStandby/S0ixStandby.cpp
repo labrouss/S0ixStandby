@@ -1869,6 +1869,8 @@ IOReturn S0ixStandby::callPlatformFunction(const OSSymbol *functionName, bool wa
 		}
 		if (functionName->isEqualTo("IOPlatformActiveAction")) {
 			trace(kTraceActive);
+			// -s0ixecfilter first: an ignored EC event goes back to sleep before anything reads the wake status
+			if (ecFilter && lastSleepType == kSleepTypeDeepIdle) ecFilterLoop();
 			// Right after the halt: the PMC's latched LPM status (latched at
 			// package C10 entry by default) shows the state during the sleep.
 			if (cstateMask && tscAtQuiesce) { readHalt(haltAtActive); tscAtActive = rdtsc(); haltValid = true; }
@@ -2165,6 +2167,20 @@ void S0ixStandby::setupWakeInfo()
 	if (len >= 232 && f[220] == 1 && OSReadLittleInt64(f, 224))   // X_GPE0_BLK, SystemIO
 		gpe = OSReadLittleInt64(f, 224);
 	if (pm1 && pm1 < 0xFFFF) pm1StsPort = (uint16_t)pm1;
+	sciGsi = OSReadLittleInt16(f, 46);                           // SCI_INT (for -s0ixecfilter)
+	// The EC's command / data ports from the ECDT (SystemIO GAS at 36 / 48),
+	// else the usual 0x66 / 0x62 (for -s0ixecfilter).
+	if (IOACPIPlatformExpert *acpi = OSDynamicCast(IOACPIPlatformExpert, getPlatform()))
+		if (const OSData *ecdt = ACPITableAccess::get(acpi, "ECDT", 0))
+			if (ecdt->getLength() >= 60) {
+				const uint8_t *e = static_cast<const uint8_t *>(ecdt->getBytesNoCopy());
+				const uint64_t cmd = OSReadLittleInt64(e, 40), data = OSReadLittleInt64(e, 52);
+				if (e[36] == 1 && e[48] == 1 && cmd && data && cmd < 0xFFFF && data < 0xFFFF) {
+					ecCmdPort = (uint16_t)cmd;
+					ecDataPort = (uint16_t)data;
+					ecPortsFromEcdt = true;
+				}
+			}
 	// PM1_EN is the second half of the PM1a event block (also set up by
 	// setupRtcBlock for -s0ixacnortc; the same port either way).
 	if (pm1 && f[88] >= 4 && pm1 + f[88] / 2 <= 0xFFFE && !pm1EnPort) pm1EnPort = (uint16_t)(pm1 + f[88] / 2);
@@ -2181,6 +2197,7 @@ void S0ixStandby::setupWakeInfo()
 		setProperty("Power button", pb);
 	}
 	pwrbtnWake = bootArg("-s0ixpwrbtnwake");
+	ecFilter = bootArg("-s0ixecfilter");
 	if (gpe && gpe + gpeLen <= 0xFFFF && gpeLen >= 2 && !(gpeLen & 1)) {
 		gpe0StsPort = (uint16_t)gpe;
 		gpe0Half = gpeLen / 2;
@@ -2468,6 +2485,7 @@ void S0ixStandby::battTimerFired(OSObject *owner, IOTimerEventSource *sender)
 			self->findEcGpe();
 			if (self->ecGpe != 0xFFFFFFFF) self->publishEcWake();
 		}
+		if (self->ecFilter) self->ecFilterSetup();
 		if (!self->wakeDevsDone && self->wakeDevTries < 10) {
 			self->wakeDevTries++;
 			self->publishWakeDevices();
@@ -2554,6 +2572,7 @@ void S0ixStandby::onSleep()
 void S0ixStandby::onWake()
 {
 	trace(kTraceWakeStart);
+	ecFilterWake();
 	// First: give RTC wakes back before anything else runs.
 	if (rtcBlocked) {
 		(void)cmosRead(0x0C);                    // drop an alarm flag raised while blocked

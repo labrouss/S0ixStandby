@@ -1,6 +1,25 @@
 # Changelog
 
-## 0.8.3 (unreleased)
+## 0.9.0 (unreleased)
+
+- `-s0ixecfilter` / `s0ixecignore=<list>` (opt-in, keenerdavid18, #7): EC
+  event filter inside Deep Idle. When only the EC GPE ended the halt and every
+  EC query on it is on the list (battery, AC, thermal ...), the active action
+  goes straight back to MWAIT C10 instead of a DarkWake; consumed `_Qxx` run
+  once after the real wake. New `EC filter`, `EC filter log`, `EC filter
+  totals` properties. EOI-only gate and MWAIT wait after vikenzo196's
+  S0ixSleep. ThinkPad E16 overnight: ~120 battery events an hour consumed, no
+  EC DarkWakes, lid open still wakes.
+  Made generic when merging: the EC command / data ports come from the
+  ECDT (else 0x66 / 0x62), the SCI's I/O APIC input from FADT `SCI_INT`
+  (else 9, and only if I/O APIC 0 has that input), and with EOI broadcast
+  suppressed (SVR bit 12) a directed EOI goes to the I/O APIC too, so a
+  consumed SCI can't block later ones. Docs: never list lid-open,
+  power-button or critical-battery events.
+- docs/PLATFORMS and STATUS: ThinkPad E16 Gen 3 (NootedGreen): PC10 99 %,
+  1.70 W, SLP_S0 left only on the I219 (#7, #14).
+
+## 0.8.3 (2026-12-10)
 
 App:
 - **Refresh after a long sleep** (HP 840 G8: no update after an overnight

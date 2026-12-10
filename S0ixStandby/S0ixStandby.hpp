@@ -433,6 +433,15 @@ private:
 	void trace(uint8_t stage);
 	void setupWakeInfo();
 	void findEcGpe();
+	// -s0ixecfilter (S0ixEcFilter.cpp): consume EC events on the s0ixecignore list inside Deep Idle
+	bool ecFilter {false};
+	uint16_t sciGsi {9};                   // FADT SCI_INT
+	uint16_t ecCmdPort {0x66}, ecDataPort {0x62};   // ECDT, else the ACPI defaults
+	bool ecPortsFromEcdt {false};
+	void ecFilterSetup();
+	void ecFilterLoop();
+	void ecFilterWake();
+	static void ecFilterReplay(thread_call_param_t self, thread_call_param_t);
 	void publishWakeDevices();     // "Lid device", "Power button device" (path, _PRW, PRW0)
 	void publishEcWake();
 	void publishWakeInfo();
