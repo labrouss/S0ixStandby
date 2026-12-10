@@ -127,26 +127,4 @@ struct SinceBoot {
     var sleeps = 0
     var darkWakes = 0
     var hoursAsleep = 0.0
-
-    static func read() -> SinceBoot? {
-        guard let boot = Shell.bootTime() else { return nil }
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
-        let bootText = formatter.string(from: boot)
-
-        let log = Shell.run("/usr/bin/pmset", ["-g", "log"], timeout: 30).output
-        var r = SinceBoot()
-        for line in log.split(separator: "\n") where line.count >= 19 {
-            guard String(line.prefix(19)) >= bootText else { continue }
-            if line.contains("Entering Sleep state") {
-                r.sleeps += 1
-                if let m = Shell.match(#"([0-9]+) secs *$"#, in: String(line)), let s = Double(m[1]) {
-                    r.hoursAsleep += s / 3600
-                }
-            }
-            if line.contains("DarkWake from") { r.darkWakes += 1 }
-        }
-        return r
-    }
 }

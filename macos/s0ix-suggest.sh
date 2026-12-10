@@ -83,16 +83,29 @@ if [ -n "$KV" ] && [ -n "$LV" ] && [ "$(vcmp "$KV" "$LV")" = "-1" ]; then
 fi
 if [ -z "$P" ]; then say "S0ixStandby isn't loaded: check the kext is in config.plist and that a PNP0D80 device exists (ioreg -c S0ixStandby empty → SSDT-PEPFWD)."; finish; fi
 
-# PCI devices: "bus:dev.fn vendor:device class" (ioreg little-endian data).
+# PCI devices: "bus:dev:fn vendor:device class parent" (ioreg little-endian
+# data; parent = the upstream port's "dev:fn" from acpi-path, or "-").
 DEVS=$(printf '%s\n' "$PCI" | awk '
 	function le(h,   r,i) { r=""; for (i=length(h)-1; i>0; i-=2) r = r substr(h,i,2); return r }
-	/\+-o / { if (v!="") print loc, v ":" d, c; v=d=c=loc="" }
+	function out() { if (v!="") print loc, v ":" d, c, (par=="" ? "-" : par) }
+	/\+-o / { out(); v=d=c=loc=par="" }
+	/"acpi-path" = "/ { n=split($0,seg,"/"); if (n>=2) { s=seg[n-1]; i=index(s,"@"); if (i>0) { h=substr(s,i+1); sub(/[^0-9a-fA-F].*/,"",h); x=0; for (k=1;k<=length(h);k++) x=x*16+index("0123456789abcdef",tolower(substr(h,k,1)))-1; if (x>0) par=int(x/65536) ":" (x%65536) } } }
 	/"vendor-id" = </ { match($0,/<[0-9a-f]+>/); v=substr(le(substr($0,RSTART+1,RLENGTH-2)),5,4) }
 	/"device-id" = </ { match($0,/<[0-9a-f]+>/); d=substr(le(substr($0,RSTART+1,RLENGTH-2)),5,4) }
 	/"class-code" = </ { match($0,/<[0-9a-f]+>/); c=substr(le(substr($0,RSTART+1,RLENGTH-2)),3,6) }
 	/"pcidebug" = "/ { match($0,/"[0-9]+:[0-9]+:[0-9]+/); loc=substr($0,RSTART+1,RLENGTH-1) }
-	END { if (v!="") print loc, v ":" d, c }')
-has_dev() { printf '%s\n' "$DEVS" | grep -qiE "$1"; }       # regex on "loc vid:did class"
+	END { out() }')
+has_dev() { printf '%s\n' "$DEVS" | grep -qiE "$1"; }       # regex on "loc vid:did class parent"
+# Root ports of a PCH PCIe group (Linux pmc_core: SPA/SPB = 00:1c.0-3/4-7,
+# SPC/SPD = 00:1d.0-3/4-7, SPE/SPF = 00:1b.0-3/4-7) and what sits behind them.
+sp_ports() {
+	local dev lo
+	case "$1" in SPA) dev=28 lo=0;; SPB) dev=28 lo=4;; SPC) dev=29 lo=0;; SPD) dev=29 lo=4;; SPE) dev=27 lo=0;; SPF) dev=27 lo=4;; *) return;; esac
+	printf '%s\n' "$DEVS" | awk -v dev="$dev" -v lo="$lo" '
+		{ split($1,a,":"); kids[$4] = kids[$4] (kids[$4]=="" ? "" : ", ") $2 (substr($3,1,4)=="0108" ? " (NVMe)" : "") }
+		{ split($1,a,":"); if (a[1]==0 && a[2]==dev && a[3]>=lo && a[3]<lo+4 && substr($3,1,4)=="0604") ports[a[2] ":" a[3]]=1 }
+		END { for (p in ports) { split(p,b,":"); printf "00:%02x.%d -> %s\n", b[1], b[2], (kids[p]=="" ? "nothing" : kids[p]) } }' | sort
+}
 
 # Running boot vs NVRAM: suggestions follow this boot; a difference means a
 # change made since boot (sudo nvram ...) that isn't active yet, or one that
@@ -200,7 +213,11 @@ for b in $BLK; do
 		else say "GBE $ctx although the I219 flow runs: check \"LAN PCI power state\" for a skipped or failed step (#14)."; fi ;;
 	HDA_PGD*)
 		[ $done_hda -eq 1 ] && continue; done_hda=1
-		arg -s0ixhdapm || say "$b $ctx: add -s0ixhdapm s0ixhdapg=0 (audio controller clock and power gating)." ;;
+		if ! arg -s0ixhdapm; then say "$b $ctx: add -s0ixhdapm (audio controller clock and power gating)."
+		elif printf ' %s ' "$BA" | grep -q ' s0ixhdapg=0 '; then
+			say "HDA power domains $ctx with s0ixhdapg=0, which turns the controller's power gating off (PGCTL 0)." \
+			    "Try without s0ixhdapg=0 (keep -s0ixhdapm), then check audio after wake. Tiger Lake needed it; other platforms may not."
+		fi ;;
 	ISH)
 		if ! arg -s0ixishpm; then say "ISH $ctx: add -s0ixishpm s0ixishdelay=240 (ISHTP suspend for the sensor hub)."
 		elif printf '%s' "$ISH" | grep -qi pending; then say "ISH $ctx and \"ISH PCI PM\" was still pending: wait until it shows ready before sleeping."
@@ -210,8 +227,15 @@ for b in $BLK; do
 		say "XHCI $ctx: a USB device isn't suspended. Usually Bluetooth${BT}, the camera or the fingerprint reader." \
 		    "Test: turn them off in the BIOS for one sleep and see if XHCI drops off the list." ;;
 	SPA|SPB|SPC|SPD|SPE|SPF)
-		[ $done_sp -eq 1 ] && continue; done_sp=1
-		L=("$b $ctx: a PCIe root-port group with a link that isn't in L1.2 or a device that isn't in D3.")
+		PORTS=$(sp_ports "$b")
+		if [ -z "$PORTS" ]; then
+			say "$b $ctx, but macOS shows no root port of this group: the firmware likely enables a port for hardware" \
+			    "that is off or absent (WWAN, card reader, Thunderbolt). Look for such options in the BIOS and disable unused ones."
+			continue
+		fi
+		L=("$b $ctx: a PCIe root-port group with a link that isn't in L1.2 or a device that isn't in D3. In this group:")
+		while IFS= read -r l; do L+=("  $l"); done <<< "$PORTS"
+		[ $done_sp -eq 1 ] && { say "${L[@]}"; continue; }; done_sp=1
 		has_dev ' 10ec:522a' && ! arg -s0ixrtsxpm && L+=("RTS522A card reader found: add -s0ixrtsxpm.")
 		has_dev ' 17a0:9755' && L+=("GL9755 card reader found: keep AppleSDXC for it, don't exclude it (#9: SPC cleared with its own driver).")
 		arg -s0ixd3 || L+=("Devices without a driver: -s0ixd3.")
@@ -219,8 +243,13 @@ for b in $BLK; do
 		L+=("Boot once with -s0ixpcidump to see each link's D-state, ASPM and L1SS.")
 		say "${L[@]}" ;;
 	SATA) say "SATA $ctx: an AHCI link or disk isn't idle. If there is no SATA disk, turn SATA off in the BIOS for a test." ;;
-	LPSS) say "LPSS $ctx: an I2C/UART/SPI controller is on, usually the I2C touchpad or touchscreen (VoodooI2C)." \
-	          "Check whether its driver keeps the controller awake during sleep." ;;
+	LPSS)
+		L=("LPSS $ctx: an I2C/UART/SPI controller is on, usually the I2C touchpad or touchscreen.")
+		D0=$(prop "PCIe link PM at sleep" | sed 's/^(//; s/)$//; s/","/\n/g; s/"//g' | grep -E '^00:(15|19|1e)\.[0-9] [^,]* D0' | awk '{print $1}' | tr '\n' ' ')
+		[ -n "${D0// /}" ] && L+=("Still in D0 at the sleep: ${D0% } (00:15.x / 00:19.x are the I2C controllers).")
+		kext 'VoodooI2C' && L+=("VoodooI2C is loaded: test one sleep without it (a USB mouse) to see whether LPSS leaves the list.")
+		[ -z "${D0// /}" ] && ! arg -s0ixpcidump && L+=("Boot once with -s0ixpcidump to see which controller stays in D0.")
+		say "${L[@]}" ;;
 	SDX|EMMC) say "$b $ctx: the SD/eMMC controller. Give it its driver, or -s0ixd3 if it has none." ;;
 	*) other="$other $b" ;;
 	esac

@@ -46,6 +46,8 @@ final class AppModel: ObservableObject {
 
     private var timer: Timer?
     private var pending: PendingSleep?
+    /// Keeps App Nap from delaying the record of a sleep.
+    private var recordActivity: NSObjectProtocol?
     private var lastWake: Date?
 
     init() {
@@ -57,14 +59,25 @@ final class AppModel: ObservableObject {
             let b = Battery.read()
             let p = PendingSleep(start: Date(), totalResidencyUs: k.number("Total residency us"),
                                  battery: b?.percent, onAC: b?.onAC ?? true)
+            historyLog.info("willSleep: residency \(p.totalResidencyUs ?? -1) us, battery \(p.battery ?? -1) %")
             Task { @MainActor in self?.sleepStarting(p) }
         }
         center.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
             let woke = Date()
-            Task { @MainActor in self?.lastWake = woke }
-            // Give the kext a moment to publish the wake's figures.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 8) {
-                Task { @MainActor in self?.refresh() }
+            historyLog.info("didWake")
+            Task { @MainActor in
+                self?.lastWake = woke
+                if self?.recordActivity == nil {
+                    self?.recordActivity = ProcessInfo.processInfo.beginActivity(
+                        options: [.userInitiatedAllowingIdleSystemSleep], reason: "Recording the last sleep")
+                }
+            }
+            // Give the kext a moment to publish the wake's figures; once
+            // more a minute later, in case the first ran too early.
+            for delay in [8.0, 60.0] {
+                DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+                    Task { @MainActor in self?.refresh() }
+                }
             }
             // The battery gauge refreshes about once a minute: record the
             // sleep two minutes after the wake.
@@ -107,9 +120,22 @@ final class AppModel: ObservableObject {
         }
     }
 
+    private var refreshStarted: Date?
+
+    /// Refresh when the menu or window opens and the data is older than
+    /// `maxAge` seconds.
+    func refreshIfStale(maxAge: TimeInterval = 30) {
+        guard let t = lastRefresh else { refresh(); return }
+        if Date().timeIntervalSince(t) > maxAge { refresh() }
+    }
+
     func refresh() {
-        guard !refreshing else { return }
+        // A refresh that never came back (a script stuck across a sleep)
+        // must not block every later one.
+        if refreshing, let s = refreshStarted, Date().timeIntervalSince(s) < 180 { return }
+        if refreshing { historyLog.error("refresh: previous one still running after 3 min, starting anew") }
         refreshing = true
+        refreshStarted = Date()
         let network = checkLatestRelease
         Task.detached(priority: .utility) {
             let collected = AppModel.collect(network: network)
@@ -128,13 +154,21 @@ final class AppModel: ObservableObject {
     }
 
     private func recordSleep(woke: Date) {
-        guard let p = pending, p.start < woke else { return }
+        if let a = recordActivity { ProcessInfo.processInfo.endActivity(a); recordActivity = nil }
+        guard let p = pending, p.start < woke else {
+            historyLog.info("record: no sleep noted before this wake (app started after it?)")
+            return
+        }
         pending = nil
         Task.detached(priority: .utility) {
             let r = HistoryStore.finish(p, end: woke)
             await MainActor.run {
+                // Replaces a pmset-log entry for the same sleep, if one came first.
+                self.history.removeAll { $0.fromLog == true && abs($0.start.timeIntervalSince(r.start)) < 90 }
                 self.history.append(r)
+                self.history.sort { $0.start < $1.start }
                 HistoryStore.save(self.history)
+                historyLog.info("recorded sleep of \(Int(r.hours * 60)) min, SLP_S0 \(r.slpS0Percent ?? -1) %")
             }
         }
     }
@@ -172,6 +206,7 @@ final class AppModel: ObservableObject {
         var gpuHook: String
         var setup: Setup
         var sinceBoot: SinceBoot?
+        var logged: [SleepRecord]
     }
 
     nonisolated private static func collect(network: Bool) -> Collected {
@@ -197,13 +232,15 @@ final class AppModel: ObservableObject {
         setup.blockerMap = k.string("SLP_S0 blocker report")
 
         let sg = Scripts.suggest(network: network)
+        let pm = PmsetLog.read()
         return Collected(summary: summary,
                          suggest: sg.output,
                          suggestError: sg.error,
                          props: k.props,
                          gpuHook: DetailSections.whateverXeHook(),
                          setup: setup,
-                         sinceBoot: SinceBoot.read())
+                         sinceBoot: pm.sinceBoot,
+                         logged: pm.sleeps)
     }
 
     private func apply(_ c: Collected) {
@@ -215,7 +252,14 @@ final class AppModel: ObservableObject {
         gpuHook = c.gpuHook
         setup = c.setup
         sinceBoot = c.sinceBoot
+        let merged = HistoryStore.merge(history, with: c.logged)
+        if merged.count != history.count {
+            historyLog.info("history: added \(merged.count - self.history.count) sleep(s) from the pmset log")
+            history = merged
+            HistoryStore.save(history)
+        }
         lastRefresh = Date()
         refreshing = false
+        refreshStarted = nil
     }
 }

@@ -47,6 +47,7 @@ struct MenuContent: View {
         }
         .padding(14)
         .frame(width: 360)
+        .onAppear { model.refreshIfStale() }
     }
 
     private var versionLine: String {

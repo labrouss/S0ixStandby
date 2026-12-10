@@ -1,6 +1,31 @@
 # Changelog
 
-## 0.8.2 (unreleased)
+## 0.8.3 (unreleased)
+
+App:
+- **Refresh after a long sleep** (HP 840 G8: no update after an overnight
+  sleep): App Nap off for the app (`NSAppSleepDisabled`); a refresh that
+  never came back no longer blocks later ones (restarted after 3 min); two
+  refreshes after each wake (8 s and 60 s); opening the menu or the window
+  refreshes data older than 30 s.
+- **History backfill** from `pmset -g log`: user sleeps of the last two
+  weeks that the app didn't see (it wasn't running, or was restarted before
+  the record was written) are added with length, AC / battery, dark wakes
+  and wake source; SLP_S0 and substates only for sleeps the app saw. A sleep
+  the app records replaces its log entry.
+- App Nap kept off while a sleep is being recorded; each step logged
+  (`log show --predicate 'subsystem == "com.labrouss.S0ixStandbyApp"'`).
+
+`s0ix-suggest.sh` (and the app), from the first Comet Lake report (#22):
+- HDA power domains still on with `s0ixhdapg=0` set: suggests trying
+  without it (that argument turns power gating off).
+- A PCIe group (SPA–SPF) names its root ports and what sits behind each
+  (NVMe marked), or says macOS sees no root port of the group (a port the
+  firmware enables for absent or unused hardware: check the BIOS).
+- LPSS names the I2C / UART controllers still in D0 at the sleep and
+  whether VoodooI2C is loaded.
+
+## 0.8.2 (2026-12-09)
 
 - App icon and menu bar glyphs: the app icon (laptop asleep under a
   crescent moon; `.icns` made in CI from `app/Resources/AppIcon-1024.png`),

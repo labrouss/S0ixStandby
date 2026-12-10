@@ -1,4 +1,7 @@
 import Foundation
+import os
+
+let historyLog = Logger(subsystem: "com.labrouss.S0ixStandbyApp", category: "history")
 
 /// One user sleep (from the sleep to the full wake), recorded by the app.
 /// macOS keeps no per-sleep SLP_S0 figures, so History only covers sleeps
@@ -21,6 +24,9 @@ struct SleepRecord: Codable, Identifiable, Hashable {
     /// value on pmset's wake line is the one from before the sleep).
     var batteryStart: Double?
     var batteryEnd: Double?
+    /// Taken from pmset's log (a sleep the app didn't see): no SLP_S0 or
+    /// substate figures, no drain.
+    var fromLog: Bool?
 
     var hours: Double { end.timeIntervalSince(start) / 3600 }
 
@@ -29,6 +35,7 @@ struct SleepRecord: Codable, Identifiable, Hashable {
         if let s2 = s0i2, s2 > 0 { return "S0i2.0" }
         if let p = slpS0Percent, p > 0 { return "SLP_S0" }
         if let pc = pc10, pc >= 90 { return "PC10" }
+        if pc10 == nil { return "–" }
         return "shallow"
     }
 
@@ -45,6 +52,68 @@ struct PendingSleep {
     var totalResidencyUs: Double?
     var battery: Double?
     var onAC: Bool
+}
+
+/// pmset's log: sleeps since boot (for the status line) and the user sleeps
+/// of the last two weeks (to backfill History).
+enum PmsetLog {
+    struct Result {
+        var sinceBoot: SinceBoot?
+        var sleeps: [SleepRecord] = []
+    }
+
+    static func read(days: Double = 14) -> Result {
+        let out = Shell.run("/usr/bin/pmset", ["-g", "log"], timeout: 30)
+        guard out.status == 0 else { return Result() }
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd HH:mm:ss Z"
+        let boot = Shell.bootTime()
+        let since = Date().addingTimeInterval(-days * 86400)
+        var sb = SinceBoot()
+        var sleeps: [SleepRecord] = []
+        var current: SleepRecord?
+        var dark = 0
+
+        for raw in out.output.split(separator: "\n") {
+            let line = String(raw)
+            guard line.count > 26,
+                  let m = Shell.match(#"^([0-9]{4}-[0-9]{2}-[0-9]{2} [0-9:]{8} [+-][0-9]{4})\s+(\S+)\s+(.*)$"#, in: line),
+                  let t = f.date(from: m[1]) else { continue }
+            let type = m[2], msg = m[3]
+
+            if let b = boot, t >= b {
+                if type == "Sleep" && msg.contains("Entering Sleep state") {
+                    sb.sleeps += 1
+                    if let s = Shell.match(#"([0-9]+) secs *$"#, in: msg), let v = Double(s[1]) { sb.hoursAsleep += v / 3600 }
+                }
+                if msg.contains("DarkWake from") { sb.darkWakes += 1 }
+            }
+
+            // One user sleep: from the first "Entering Sleep" after a full
+            // wake to the next full wake; maintenance re-sleeps and dark
+            // wakes in between belong to it.
+            if type == "Sleep" && msg.contains("Entering Sleep state") {
+                if current == nil {
+                    current = SleepRecord(id: ISO8601DateFormatter().string(from: t), start: t, end: t,
+                                          onAC: msg.contains("Using AC"))
+                    current?.fromLog = true
+                    dark = 0
+                }
+            } else if msg.contains("DarkWake from") {
+                if current != nil { dark += 1 }
+            } else if type == "Wake" && (msg.hasPrefix("Wake from") || msg.hasPrefix("DarkWake to FullWake")) {
+                if var c = current {
+                    c.end = t
+                    c.darkWakes = dark
+                    c.wake = Shell.match(#"due to ([^ ]+)"#, in: msg)?[1]
+                    if c.start >= since && c.end > c.start { sleeps.append(c) }
+                    current = nil
+                }
+            }
+        }
+        return Result(sinceBoot: boot == nil ? nil : sb, sleeps: sleeps)
+    }
 }
 
 enum Battery {
@@ -103,6 +172,16 @@ enum HistoryStore {
             if t >= a && t <= b { n += 1 }
         }
         return n
+    }
+
+    /// Adds sleeps from pmset's log the app didn't record itself (a record
+    /// within 90 s of the same start counts as the same sleep).
+    static func merge(_ records: [SleepRecord], with logged: [SleepRecord]) -> [SleepRecord] {
+        var out = records
+        for l in logged where !out.contains(where: { abs($0.start.timeIntervalSince(l.start)) < 90 }) {
+            out.append(l)
+        }
+        return out.sorted { $0.start < $1.start }
     }
 
     /// Builds the record of a sleep that just ended.

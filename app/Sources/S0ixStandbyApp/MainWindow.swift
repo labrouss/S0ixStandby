@@ -48,6 +48,7 @@ struct MainWindow: View {
                 }
             }
             .navigationSplitViewColumnWidth(min: 190, ideal: 210)
+            .onAppear { model.refreshIfStale() }
         } detail: {
             ScrollView {
                 Group {
