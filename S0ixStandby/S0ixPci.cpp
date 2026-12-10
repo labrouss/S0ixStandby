@@ -343,6 +343,11 @@ static const uint32_t kE1kFwValid = 0x8000, kE1kStartDpg = 1, kE1kExitDpg = 2, k
 static const uint32_t kE1kH2meUlp = 0x800, kE1kH2meEnforce = 0x1000, kE1kFwsmUlpDone = 0x400;
 static const uint32_t kE1kSwflag = 0x20, kE1kGatePhyCfg = 0x80;
 static const uint32_t kE1kForceSmbus = 0x800, kE1kDmaDynClk = 0x80000;
+// -s0ixlanphyreach (Linux e1000_init_phy_workarounds_pchlan / e1000_toggle_lanphypc_pch_lpt)
+static const uint32_t kE1kCtrl = 0x00000, kE1kFextnvm3 = 0x0003C;
+static const uint32_t kCtrlLanphypcOverride = 0x00010000, kCtrlLanphypcValue = 0x00020000;
+static const uint32_t kCtrlExtLpcd = 0x00000004, kFwsmRspciphy = 0x00000040;
+static const uint32_t kFextnvm3PhyCfgMask = 0x0C000000, kFextnvm3PhyCfg50ms = 0x08000000;
 static const uint32_t kMdicRdy = 0x10000000, kMdicErr = 0x40000000, kMdicWr = 0x04000000, kMdicRd = 0x08000000;
 // PHY registers as (page, reg): HV_PM_CTRL 770/17, I217_CGFREG 772/29,
 // CV_SMB_CTRL 769/23, I82579_DFT_CTRL 769/20. Pages >= 768 are on PHY address 1.
@@ -413,6 +418,59 @@ static inline void e1kSet(volatile uint32_t *m, uint32_t off, uint32_t set, uint
 	e1kW(m, off, (e1kR(m, off) | set) & ~clr);
 }
 
+// -s0ixlanphyreach (#14, #7): the firmware can leave the MAC-PHY link in
+// SMBus mode (or the PHY in ULP), so that no MDIC access answers, before any
+// driver ran. e1000e makes the PHY reachable at probe
+// (e1000_init_phy_workarounds_pchlan): try with the MAC forced to SMBus, then,
+// unless the ME blocks PHY resets (FWSM.RSPCIPHY clear), toggle LANPHYPC
+// (power-cycles the PHY into PCIe mode) and try again with and without SMBus
+// forced; without valid ME firmware, unforce SMBus in PHY and MAC once it
+// answers. Called with SWFLAG held. Writes what it did into `what`.
+static bool e1kReachPhy(volatile uint32_t *m, char *what, size_t cap)
+{
+	uint16_t v = 0;
+	auto ok = [&]() { return e1kPhy(m, kPhyPmCtrl, false, v) && v != 0xFFFF; };
+	if (ok()) { snprintf(what, cap, "answered"); return true; }
+	const bool fw = e1kR(m, kE1kFwsm) & kE1kFwValid;
+	bool reached = false;
+	const char *how = "";
+	e1kSet(m, kE1kCtrlExt, kE1kForceSmbus, 0);
+	IOSleep(50);
+	if (ok()) { reached = true; how = "with SMBus forced"; }
+	if (!reached) {
+		if (!(e1kR(m, kE1kFwsm) & kFwsmRspciphy)) {
+			e1kSet(m, kE1kCtrlExt, 0, kE1kForceSmbus);
+			snprintf(what, cap, "not answering; LANPHYPC toggle blocked by the ME (FWSM 0x%08x)", e1kR(m, kE1kFwsm));
+			return false;
+		}
+		uint32_t r = e1kR(m, kE1kFextnvm3);
+		e1kW(m, kE1kFextnvm3, (r & ~kFextnvm3PhyCfgMask) | kFextnvm3PhyCfg50ms);
+		r = e1kR(m, kE1kCtrl);
+		e1kW(m, kE1kCtrl, (r | kCtrlLanphypcOverride) & ~kCtrlLanphypcValue);
+		IODelay(20);
+		e1kW(m, kE1kCtrl, e1kR(m, kE1kCtrl) & ~kCtrlLanphypcOverride);
+		for (int i = 0; i <= 20 && !(e1kR(m, kE1kCtrlExt) & kCtrlExtLpcd); i++) IOSleep(5);
+		IOSleep(30);
+		if (ok()) { reached = true; how = "after a LANPHYPC toggle"; }
+		else {
+			e1kSet(m, kE1kCtrlExt, 0, kE1kForceSmbus);
+			if (ok()) { reached = true; how = "after a LANPHYPC toggle, SMBus unforced"; }
+		}
+	}
+	if (reached && !fw) {
+		// e1000_phy_is_accessible_pchlan(): unforce SMBus in PHY, then MAC.
+		uint16_t s = 0;
+		if (e1kPhy(m, kPhySmb, false, s)) { s &= ~kSmbForce; (void)e1kPhy(m, kPhySmb, true, s); }
+		e1kSet(m, kE1kCtrlExt, 0, kE1kForceSmbus);
+		reached = ok();
+	} else if (!reached) {
+		e1kSet(m, kE1kCtrlExt, 0, kE1kForceSmbus);
+	}
+	if (reached) snprintf(what, cap, "reached %s", how);
+	else snprintf(what, cap, "still not answering after the LANPHYPC toggle (MDIC 0x%08x)", e1kMdicLast);
+	return reached;
+}
+
 // e1000e_s0ix_entry_flow(). Returns a short note. If the PHY part fails the
 // whole entry is skipped (l.s0ixSkipped): the MAC part alone kept the package
 // at PC8 instead of PC10 on an I219-V (#14).
@@ -462,6 +520,9 @@ const char *S0ixStandby::i219Entry(LanDev &l)
 		int failAt = -1; bool failWrite = false, macSmb = false;
 		const char *rollback = "";
 		bool phyOk = e1kSwflag(m, true);
+		char reach[112] = "";
+		bool reachFailed = false;
+		if (phyOk && lanPhyReach && !e1kReachPhy(m, reach, sizeof(reach))) { phyOk = false; reachFailed = true; }
 		if (phyOk) {
 			for (int i = 0; i < kRegs && phyOk; i++)
 				if (!e1kPhy(m, kReg[i], false, orig[i])) { phyOk = false; failAt = i; }
@@ -504,15 +565,20 @@ const char *S0ixStandby::i219Entry(LanDev &l)
 			// CTRL bits 16/17: LANPHYPC override/value (PHY power switch).
 			// STATUS bit 10 (PHYRA): a PHY reset happened that no driver has acknowledged.
 			char what[24];
-			if (failAt < 0) snprintf(what, sizeof(what), "SWFLAG not granted");
+			if (reachFailed) snprintf(what, sizeof(what), "PHY reach");
+			else if (failAt < 0) snprintf(what, sizeof(what), "SWFLAG not granted");
 			else snprintf(what, sizeof(what), "%s %s", kName[failAt], failWrite ? "write" : "read");
 			snprintf(l.s0ixDiag, sizeof(l.s0ixDiag),
-			         "S0ix entry skipped: PHY not reachable (%s%s; MDIC 0x%08x, EXTCNF 0x%08x, FWSM 0x%08x, CTRL 0x%08x, STATUS 0x%08x)",
-			         what, rollback, e1kMdicLast, extcnf0, e1kR(m, kE1kFwsm), e1kR(m, 0x0), e1kR(m, 0x8));
+			         "S0ix entry skipped: PHY not reachable (%s%s%s%s; MDIC 0x%08x, EXTCNF 0x%08x, FWSM 0x%08x, CTRL 0x%08x, STATUS 0x%08x)",
+			         what, rollback, reach[0] ? ": " : "", reach, e1kMdicLast, extcnf0, e1kR(m, kE1kFwsm), e1kR(m, 0x0), e1kR(m, 0x8));
 			l.s0ixSkipped = true;
 			return l.s0ixDiag;
 		}
 		if (lanUlp) note = "S0ix entry done (ULP not applied: only the ME path is implemented)";
+		if (reach[0] == 'r') {                 // "reached …": it had to act
+			snprintf(l.s0ixDiag, sizeof(l.s0ixDiag), "S0ix entry done (PHY %s; STATUS 0x%08x)", reach, e1kR(m, 0x8));
+			note = l.s0ixDiag;
+		}
 		e1kSet(m, kE1kExtcnf, kE1kGatePhyCfg, 0);
 		e1kSet(m, kE1kDpgfr, 1u << 2, 0);
 		e1kSet(m, kE1kCtrlExt, kE1kDmaDynClk, 0);

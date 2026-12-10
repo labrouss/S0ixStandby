@@ -210,6 +210,9 @@ for b in $BLK; do
 			say "GBE $ctx: the Intel Ethernet controller isn't gated. Add -s0ixlanpm -s0ixlans0ix (I219 S0ix flow)."
 		elif printf '%s' "$LAN" | grep -q 'ADP+' && ! arg -s0ixlanulp; then
 			say "GBE $ctx with the I219 ADP+ flow: add -s0ixlanulp (PHY ULP through the ME; GBE_PG on the Latitude 5540, #9)."
+		elif prop "LAN PCI power state" | grep -q 'PHY not reachable' && ! arg -s0ixlanphyreach; then
+			say "GBE $ctx: the I219 S0ix entry was skipped because its PHY doesn't answer. Try -s0ixlanphyreach" \
+			    "(LANPHYPC toggle first, as e1000e does at probe; #14, #7)."
 		else say "GBE $ctx although the I219 flow runs: check \"LAN PCI power state\" for a skipped or failed step (#14)."; fi ;;
 	HDA_PGD*)
 		[ $done_hda -eq 1 ] && continue; done_hda=1

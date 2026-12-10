@@ -314,7 +314,8 @@ private:
 	bool lanPM {false}, lanSearched {false}, lanSleepValid {false};
 	bool lanS0ix {false};     // -s0ixlans0ix
 	bool lanSmbFirst {false}; // -s0ixlansmbfirst: force SMBus before the K1 writes
-	bool lanUlp {false};      // -s0ixlanulp: PHY ULP over the ME (ADP+, ME firmware valid)
+	bool lanUlp {false};
+	bool lanPhyReach {false}; // -s0ixlanphyreach: LANPHYPC toggle when the I219 PHY doesn't answer (driver path)      // -s0ixlanulp: PHY ULP over the ME (ADP+, ME firmware valid)
 	bool i219Eligible(const LanDev &l) const;
 	const char *i219Entry(LanDev &l);
 	const char *i219Exit(LanDev &l);

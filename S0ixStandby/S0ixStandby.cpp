@@ -45,6 +45,7 @@
 //                          CTRL_EXT.DRV_LOAD cleared; restored at wake (#14)
 //              -s0ixlansmbfirst  with -s0ixlans0ix: force SMBus before the K1 writes
 //              -s0ixlanulp       with -s0ixlans0ix: PHY ULP over the ME (ADP+ I219, ME valid)
+//              -s0ixlanphyreach  with -s0ixlans0ix: LANPHYPC toggle when the PHY doesn't answer
 //              -s0ixlans0ix  -s0ixlanpm plus the e1000e S0ix entry/exit flow for
 //                          the PCH I219 (S0ixPci.cpp, #14)
 //              -s0ixpcidump  read-only PCIe link PM and PMC LTR report (S0ixPci.cpp)
@@ -369,6 +370,7 @@ bool S0ixStandby::start(IOService *provider)
 	lanS0ix = bootArg("-s0ixlans0ix");
 	lanSmbFirst = bootArg("-s0ixlansmbfirst");
 	lanUlp = bootArg("-s0ixlanulp");
+	lanPhyReach = bootArg("-s0ixlanphyreach");
 	lanPM = bootArg("-s0ixlanpm") || lanS0ix;
 	pciDump = bootArg("-s0ixpcidump");
 	l12Enabled = bootArg("-s0ixl12");

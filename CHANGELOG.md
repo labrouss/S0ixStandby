@@ -16,6 +16,15 @@
   suppressed (SVR bit 12) a directed EOI goes to the I/O APIC too, so a
   consumed SCI can't block later ones. Docs: never list lid-open,
   power-button or critical-battery events.
+- New `-s0ixlanphyreach` (experimental, with `-s0ixlans0ix`, I219 driver
+  path; #14, #7): when the PHY doesn't answer at the sleep action (MDIC
+  ready + error on the first access), make it reachable as e1000e does at
+  probe: MAC forced to SMBus, then a LANPHYPC toggle unless the ME blocks
+  PHY resets, then SMBus unforced in PHY and MAC without ME firmware.
+  `LAN PCI power state` reports how it was reached or why not;
+  `s0ix-suggest.sh` suggests the flag when the entry was skipped this way.
+  keenerdavid18 traced the cause on an I219-V (E16): the firmware leaves the
+  PHY unreachable even with no driver loaded.
 - docs/PLATFORMS and STATUS: ThinkPad E16 Gen 3 (NootedGreen): PC10 99 %,
   1.70 W, SLP_S0 left only on the I219 (#7, #14).
 
