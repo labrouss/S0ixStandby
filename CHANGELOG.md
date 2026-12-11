@@ -1,6 +1,15 @@
 # Changelog
 
-## 0.9.1 (unreleased)
+## 0.9.2 (unreleased)
+
+- App: the menu bar dropdown fits its content (lines that wrap were left out
+  of its height, so the last item, Quit, went past the bottom); the since-boot
+  line wraps instead of being cut off. History chart: battery and AC bars in
+  distinct colors (they were two near-identical blues in dark mode), and a
+  clearer S0i2.0 shade in the substate bar.
+- docs/APP.md: the app with screenshots, linked from the README.
+
+## 0.9.1 (2026-12-10)
 
 - `-s0ixlpssd3` (opt-in, keenerdavid18, PR #27, #7): Intel LPSS functions
   (I2C, UART, SPI on 00:15.x / 00:19.x / 00:1e.x) left in D0 by their driver

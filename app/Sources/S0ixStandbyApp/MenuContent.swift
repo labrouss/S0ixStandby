@@ -49,6 +49,7 @@ struct MenuContent: View {
         }
         .padding(14)
         .frame(width: 360)
+        .fixedSize(horizontal: false, vertical: true)   // full height, so the window fits it
         .onAppear { model.refreshIfStale() }
     }
 

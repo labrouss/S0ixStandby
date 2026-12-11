@@ -2,6 +2,7 @@
 
 A menu bar app that shows what the S0ixStandby kext measured in the last
 sleep and what to try next. Read-only, no root, macOS 13 or newer.
+Screenshots: [docs/APP.md](../docs/APP.md).
 
 | Where | Shows |
 |---|---|

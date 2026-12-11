@@ -13,8 +13,12 @@ struct StatusCard: View {
                 Circle().fill(tint).frame(width: 10, height: 10)
                 Text(summary.headline).font(large ? Font.title2.bold() : Font.headline)
             }
-            if !subtitle.isEmpty {
-                Text(subtitle).font(.callout).foregroundStyle(.secondary)
+            // Detail and the since-boot line each on their own line, wrapping
+            // rather than truncating (fixedSize: the menu window sizes itself
+            // from the ideal height, which a wrapped line must be part of).
+            ForEach(subtitleLines, id: \.self) { line in
+                Text(line).font(.callout).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             if summary.level != .none {
                 HStack(spacing: 8) {
@@ -33,13 +37,13 @@ struct StatusCard: View {
         .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(tint.opacity(0.35)))
     }
 
-    private var subtitle: String {
+    private var subtitleLines: [String] {
         var parts: [String] = []
         if !summary.detail.isEmpty { parts.append(summary.detail) }
         if let b = sinceBoot, b.sleeps > 0 {
-            parts.append("since boot: \(b.sleeps) sleeps, \(b.darkWakes) dark wakes, \(String(format: "%.1f", b.hoursAsleep)) h")
+            parts.append("Since boot: \(b.sleeps) sleeps, \(b.darkWakes) dark wakes, \(String(format: "%.1f", b.hoursAsleep)) h")
         }
-        return parts.joined(separator: " · ")
+        return parts
     }
 }
 
@@ -111,11 +115,13 @@ struct SuggestionCard: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
                 Text(suggestion.title).font(.callout.weight(.semibold))
+                    .fixedSize(horizontal: false, vertical: true)
                 if !suggestion.body.isEmpty {
                     Text(suggestion.body)
                         .font(compact ? Font.caption : Font.callout)
                         .foregroundStyle(.secondary)
                         .lineLimit(compact ? 3 : nil)
+                        .fixedSize(horizontal: false, vertical: true)
                         .textSelection(.enabled)
                 }
             }
@@ -140,6 +146,7 @@ struct GpuHangBanner: View {
                 .foregroundStyle(Theme.bad)
             Text("Don't sleep the machine in this state; reboot when convenient.")
                 .font(.caption)
+                .fixedSize(horizontal: false, vertical: true)
             if let path = hang.savedRecord {
                 HStack {
                     Text("Hang record saved for WhateverXe #203.").font(.caption).foregroundStyle(.secondary)

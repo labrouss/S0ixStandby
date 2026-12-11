@@ -325,13 +325,13 @@ struct HistoryView: View {
                         Text("SLP_S0 per sleep").font(.headline)
                         Chart(model.history.suffix(30)) { r in
                             BarMark(x: .value("Sleep", r.start), y: .value("SLP_S0 %", r.slpS0Percent ?? 0))
-                                .foregroundStyle(r.onAC ? Theme.s0i2 : Theme.s0i3)
+                                .foregroundStyle(r.onAC ? Theme.onAC : Theme.onBattery)
                         }
                         .chartYScale(domain: 0...100)
                         .frame(height: 180)
                         HStack(spacing: 16) {
-                            Label("on battery", systemImage: "square.fill").foregroundStyle(Theme.s0i3)
-                            Label("on AC", systemImage: "square.fill").foregroundStyle(Theme.s0i2)
+                            Label("on battery", systemImage: "square.fill").foregroundStyle(Theme.onBattery)
+                            Label("on AC", systemImage: "square.fill").foregroundStyle(Theme.onAC)
                         }
                         .font(.caption)
                     }

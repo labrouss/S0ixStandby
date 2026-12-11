@@ -63,7 +63,9 @@ build, boot-args, Wi-Fi driver, card reader, Ethernet):
 
 `S0ixStandby-<version>.pkg` installs a menu bar app (macOS 13+) and the
 scripts. It reads what the kext measured, without root, and doesn't touch the
-kext or the EFI.
+kext or the EFI. Screenshots: [docs/APP.md](docs/APP.md).
+
+<p align="center"><img src="docs/images/app/last-sleep.png" width="720" alt="The app's Last sleep pane: SLP_S0, PC10, CC7, dark wakes, substates, C-states and recent sleeps"></p>
 
 | | |
 |---|---|
@@ -153,7 +155,8 @@ make DEBUG=1  # build/Debug/S0ixStandby.kext
 | [docs/PLATFORMS.md](docs/PLATFORMS.md) | Reports per machine |
 | [docs/STATUS.md](docs/STATUS.md) | Status and roadmap: results, what's waiting on tests, what's next |
 | [docs/LIMITATIONS.md](docs/LIMITATIONS.md) | Known limitations and what to do about them |
-| [app/README.md](app/README.md) | The menu bar app |
+| [docs/APP.md](docs/APP.md) | The menu bar app, with screenshots |
+| [app/README.md](app/README.md) | The app: what each pane shows, install, build |
 | [docs/FINDINGS.md](docs/FINDINGS.md) | Everything measured so far (S3 failure, Linux S0ix, Deep Idle, blockers, the WhateverXe wake fix §9, real SLP_S0 §14, S0i3.0 §15, itlwm and CNVi §16, the BIOS requirement table §17) |
 | [docs/TESTING.md](docs/TESTING.md) | Test procedures, troubleshooting, wake failure protocol, results log |
 | [docs/DESIGN.md](docs/DESIGN.md) | Architecture, hook point, the meter, open questions |
