@@ -1,6 +1,14 @@
 # Changelog
 
-## 0.9.3 (unreleased)
+## 0.9.4 (unreleased)
+
+- `s0ix-suggest.sh` (and the app's What to try next): with the package below
+  PC10, suggests `-s0ixd3` when it isn't set. Devices without a driver on the
+  CPU side (IPU, GNA, DPTF, VMD, Type-C xHCI / TBT DMA) can hold the package at
+  PC2/PC3 without showing in the PCH blocker list, and the PCH hints that
+  mentioned `-s0ixd3` are held back until PC10 (#28).
+
+## 0.9.3 (2026-12-11)
 
 - App, Last sleep: a Battery panel for sleeps on battery: before -> after
   (e.g. 90.4 % -> 86.4 %) on a 0-100 % gauge with what is left and what the

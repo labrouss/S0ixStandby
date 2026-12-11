@@ -154,6 +154,15 @@ if [ -n "$PC10" ] && [ "$PC10" -lt 90 ]; then
 		say "PC10 only ${PC10} %: something keeps the package shallow (display, a PCIe link without L1.2, an LTR)." \
 		    "Check \"Display power at sleep\", and boot once with -s0ixpcidump for the link and LTR sections."
 	fi
+	# Devices without a driver stay in D0 without -s0ixd3. On Alder/Raptor Lake
+	# the CPU-side ones (IPU 00:05.0, GNA 00:08.0, DPTF 00:04.0, VMD 00:0e.0,
+	# Type-C xHCI / TBT DMA 00:0d.x) can hold the package out of PC6+ without
+	# showing in the PCH blocker list (#28).
+	if ! arg -s0ixd3; then
+		say "PCI devices without a macOS driver stay in D0 through the sleep: add -s0ixd3." \
+		    "On Alder/Raptor Lake the CPU-side ones (IPU, GNA, DPTF, VMD, Type-C xHCI / Thunderbolt DMA) can keep" \
+		    "the package at PC2/PC3 without appearing in the PCH blocker list."
+	fi
 fi
 if printf '%s' "$HPET" | grep -q 'can keep SLP_S0 at 0'; then
 	say "HPET comparator fix is off and a stopped HPET has comparator == counter: that keeps SLP_S0 at 0 even at PC10." \
