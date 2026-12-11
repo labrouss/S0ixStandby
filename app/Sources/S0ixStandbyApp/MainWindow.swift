@@ -103,6 +103,10 @@ struct LastSleepView: View {
                     MetricTile(label: darkWakesLabel, value: darkWakesText, large: true)
                 }
 
+                if let r = model.lastRecord, !r.onAC, r.batteryStart != nil, r.batteryEnd != nil {
+                    BatteryPanel(record: r)
+                }
+
                 HStack(alignment: .top, spacing: 16) {
                     SubstatesPanel(summary: s)
                         .frame(minWidth: 320, maxWidth: .infinity)
@@ -168,6 +172,57 @@ struct StatusPill: View {
         .padding(.horizontal, 12).padding(.vertical, 6)
         .background(Capsule().fill(tint.opacity(0.12)))
         .overlay(Capsule().strokeBorder(tint.opacity(0.4)))
+    }
+}
+
+/// The battery before and after the last sleep, on battery only: a 0-100 %
+/// gauge with what is left and what the sleep used, and the drain per hour.
+struct BatteryPanel: View {
+    let record: SleepRecord
+
+    var body: some View {
+        let a = record.batteryStart ?? 0, b = record.batteryEnd ?? 0
+        let used = max(0, a - b)
+        GroupBox {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text("Battery").font(.headline)
+                    Spacer()
+                    Text(String(format: "%.1f %% \u{2192} %.1f %%", a, b))
+                        .font(.title3.bold()).monospacedDigit()
+                }
+                GeometryReader { geo in
+                    let w = geo.size.width
+                    ZStack(alignment: .leading) {
+                        RoundedRectangle(cornerRadius: 4).fill(Color(nsColor: .quaternaryLabelColor))
+                        HStack(spacing: 0) {
+                            Rectangle().fill(Theme.good).frame(width: w * min(1, b / 100))
+                            Rectangle().fill(Theme.warn).frame(width: w * min(1, used / 100))
+                            Spacer(minLength: 0)
+                        }
+                        .clipShape(RoundedRectangle(cornerRadius: 4))
+                    }
+                }
+                .frame(height: 14)
+                .accessibilityLabel(String(format: "Battery %.1f percent before, %.1f percent after", a, b))
+                HStack(spacing: 16) {
+                    Label(String(format: "left %.1f %%", b), systemImage: "square.fill").foregroundStyle(Theme.good)
+                    Label(String(format: "used %.1f %%", used) + " in " + SleepSummary.duration(record.hours * 3600),
+                          systemImage: "square.fill").foregroundStyle(Theme.warn)
+                    Spacer()
+                    if let d = record.drainPerHour {
+                        Text(String(format: "%.2f %%/h", d)).font(.callout.weight(.semibold)).monospacedDigit()
+                    } else {
+                        Text("drain shown for sleeps of 1 h or more").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                .font(.caption)
+                Text("From the battery's own capacity reading, before the sleep and two minutes after the wake (not the rounded percentage macOS shows).")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(6)
+        }
     }
 }
 

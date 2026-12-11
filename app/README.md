@@ -8,7 +8,7 @@ Screenshots: [docs/APP.md](../docs/APP.md).
 |---|---|
 | Menu bar icon | the last sleep at a glance: laptop with a filled moon = SLP_S0 reached, with dots = PC10 only, outline moon = no sleep measured yet, warning triangle = shallow |
 | Dropdown | SLP_S0 / PC10 / CC7, the S0i2.0 / S0i3.0 split, wake source, display and GPU, the first two suggestions |
-| Last sleep | SLP_S0, PC10, CC7, dark wakes; low-power substates and device states; package and core C-states; what to try next; recent sleeps |
+| Last sleep | SLP_S0, PC10, CC7, dark wakes; on battery, the battery before and after with the drain %/h; low-power substates and device states; package and core C-states; what to try next; recent sleeps |
 | History | each sleep: length, AC / battery, dark wakes, wake source; for sleeps taken while the app runs also SLP_S0 over the whole sleep, deepest substate and drain %/h. Sleeps the app missed come from `pmset -g log` (last two weeks); charts and a table |
 | What to try next | every suggestion and the S0ixStandby flags already set |
 | Details | everything `s0ix-status.sh` shows, grouped the same way: sleep measurement, SLP_S0 blockers (at the halt and live), wake, devices, GPU (and WhateverXe's retained-GT flag), display power, PCIe link PM and PMC LTR, `_DSM` / CPU / HPET, sleep trace, the kext's recent log; any new property under "Other"; with a filter |

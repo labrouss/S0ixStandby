@@ -1,6 +1,16 @@
 # Changelog
 
-## 0.9.2 (unreleased)
+## 0.9.3 (unreleased)
+
+- App, Last sleep: a Battery panel for sleeps on battery: before -> after
+  (e.g. 90.4 % -> 86.4 %) on a 0-100 % gauge with what is left and what the
+  sleep used, the length, and the drain in %/h (sleeps of 1 h or more). From
+  the battery's raw capacity, not macOS's rounded percentage.
+- docs/APP.md: the Battery panel, and why its drain differs from
+  `s0ix-test.sh night` (raw capacity vs the whole-number `Charge:` in the
+  pmset log).
+
+## 0.9.2 (2026-12-11)
 
 - App: the menu bar dropdown fits its content (lines that wrap were left out
   of its height, so the last item, Quit, went past the bottom); the since-boot

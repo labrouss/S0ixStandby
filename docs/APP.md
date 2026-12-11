@@ -26,6 +26,11 @@ dark wakes included, so its SLP_S0 is lower when there were dark wakes
 ![Last sleep: SLP_S0, PC10, CC7, dark wakes; substates and device states; PCH blocks still on at the halt; suggestions; C-states; recent sleeps](images/app/last-sleep.png)
 
 - **Top:** SLP_S0 over the whole sleep, PC10, CC7 and the dark wakes.
+- **Battery** (sleeps on battery): the charge before and after on a
+  0–100 % gauge, what the sleep used, and the drain in %/h. It uses the
+  battery's raw capacity, so it is finer than the whole-number `Charge:` in
+  `pmset -g log` that `s0ix-test.sh night` uses (e.g. 0.99 %/h here against
+  0.76 %/h from 90 % → 86 %).
 - **Low-power substates:** the S0i2.0 / S0i3.0 split and what each device
   was doing (display, GPU, Wi-Fi, audio, ISH, HPET fix).
 - **PCH blocks still on at the halt:** the PMC's list. When SLP_S0 was
