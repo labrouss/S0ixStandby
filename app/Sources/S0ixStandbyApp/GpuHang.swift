@@ -46,7 +46,9 @@ struct GpuHang: Equatable {
             hang.note = "The scripts weren't found, so the hang record wasn't saved."
             return hang
         }
-        let r = Shell.run("/bin/bash", [dir.appendingPathComponent("wex-csb-failure.sh").path], timeout: 60)
+        // Everything (WEX_QWORDS=all): the saved file is for the WhateverXe developers.
+        let r = Shell.run("/bin/bash", [dir.appendingPathComponent("wex-csb-failure.sh").path],
+                          environment: ["WEX_QWORDS": "all"], timeout: 60)
         let text = "GPU restart report: \(report) (\(time))\n\n" + r.output
         try? fm.createDirectory(at: saveDir, withIntermediateDirectories: true)
         do {

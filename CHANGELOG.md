@@ -1,6 +1,19 @@
 # Changelog
 
-## 0.9.4 (unreleased)
+## 0.9.5 (unreleased)
+
+- `wex-csb-failure.sh` (and so the app's GPU restart watch): the HWSP CSB
+  entries are shown in full, as status and context ID. They are hardware
+  status, never addresses, and the all-ones value of an invalidated entry was
+  being masked as a kernel pointer, so every entry read `<kptr>`. The entry at
+  the HWSP tail is marked. Kernel address masking now only matches
+  `0xffffff...` values other than all-ones. WhateverXe's `TGLHangPreStop0` and
+  `TGLSubmitHistory0` are dumped as qwords (size, first two qwords, kernel
+  addresses masked) for the WhateverXe developers (#203): the first 1024
+  qwords by default, all of them with `WEX_QWORDS=all`. The app's GPU
+  restart watch saves them in full.
+
+## 0.9.4 (2026-12-11)
 
 - `s0ix-suggest.sh` (and the app's What to try next): with the package below
   PC10, suggests `-s0ixd3` when it isn't set. Devices without a driver on the
