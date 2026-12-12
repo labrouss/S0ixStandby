@@ -25,6 +25,8 @@
 #include <IOKit/IOLib.h>
 #include <libkern/OSByteOrder.h>
 
+#define LOG(fmt, ...)  s0ixLog(fmt, ##__VA_ARGS__)
+
 namespace {
 constexpr uint32_t kLocState = 0x00, kLocCtrl = 0x08;
 constexpr uint32_t kLocAssigned = 1u << 1, kRegValid = 1u << 7;
