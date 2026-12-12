@@ -267,6 +267,22 @@ for b in $BLK; do
 		[ -z "${D0// /}" ] && ! arg -s0ixpcidump && L+=("Boot once with -s0ixpcidump to see which controller stays in D0.")
 		say "${L[@]}" ;;
 	SDX|EMMC) say "$b $ctx: the SD/eMMC controller. Give it its driver, or -s0ixd3 if it has none." ;;
+	CSE)
+		# The CSME stays powered. Intel PTT (firmware TPM) runs on it, and
+		# macOS never releases the TPM's locality as Linux tpm_crb does (#22).
+		TPM=$(prop "TPM CRB")
+		if printf '%s' "$TPM" | grep -q -e 'TPM2 table' -e '-s0ixtpmidle at start'; then
+			if arg -s0ixtpmidle; then
+				say "CSE $ctx with -s0ixtpmidle set: check \"TPM CRB\" (locality relinquished? TPM idle?)." \
+				    "If it reports both and CSE stays, disable PTT in the BIOS once to see whether the TPM is the cause."
+			else
+				say "CSE $ctx: the CSME stays powered. A firmware TPM (Intel PTT) runs on it, and macOS never releases it (#22)." \
+				    "On a macOS-only machine, disable PTT (\"Intel Platform Trust Technology\" / \"Security Chip\") in the BIOS." \
+				    "To keep it (BitLocker, Windows Hello), try -s0ixtpmidle (experimental)."
+			fi
+		else
+			say "CSE $ctx: the CSME stays powered, and there is no firmware TPM (TPM2 table) to release. Compare with the BIOS requirement table (FINDINGS §17)."
+		fi ;;
 	*) other="$other $b" ;;
 	esac
 done

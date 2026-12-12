@@ -1,6 +1,24 @@
 # Changelog
 
-## 0.9.5 (unreleased)
+## 0.10.0 (unreleased)
+
+- `-s0ixtpmidle` (experimental, #22): for a firmware TPM (Intel PTT), which
+  runs on the CSME. Once at start, the TPM is put in idle (`CTRL_REQ` goIdle)
+  and its locality relinquished (`LOC_CTRL`), as Linux `tpm_crb` does, at the
+  CRB from the ACPI TPM2 table. No command, key or PCR is touched, and the
+  CRB isn't accessed again. New `TPM CRB` property: the TPM2 table always
+  (no CRB access without the flag), and with the flag `LOC_STATE` /
+  `CTRL_STS` before and after. New file `S0ixTpm.cpp`.
+- `s0ix-suggest.sh` (and the app's What to try next): with CSE still on at
+  the halt, suggests disabling PTT in the BIOS on macOS-only machines, or
+  `-s0ixtpmidle`.
+- docs: FINDINGS §18 (firmware TPM keeps the CSME up; Xiaoxin Pro 13 2019,
+  SLP_S0 98.7 % with PTT disabled, #22) and §19 (driverless CPU-side
+  functions hold Raptor Lake-H at PC2; ThinkBook 14 G6, `-s0ixd3`, then the
+  I219 flow and HDA: SLP_S0 99.4 %, S0i3.0 97 %, #28). SETUP: `-s0ixd3` and
+  the firmware TPM in the Alder / Raptor Lake setup. BOOT-ARGS: `-s0ixtpmidle`.
+
+## 0.9.5 (2026-12-12)
 
 - `wex-csb-failure.sh` (and so the app's GPU restart watch): the HWSP CSB
   entries are shown in full, as status and context ID. They are hardware

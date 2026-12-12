@@ -409,6 +409,10 @@ private:
 	void ltrCaptureHalt();
 	void publishLtr();
 	void setupLtrIgnore();
+	// -s0ixtpmidle (S0ixTpm.cpp, #22)
+	bool tpmIdle {false};
+	void setupTpm();
+	const OSData *acpiTable(const char *name);
 	void ltrIgnoreSleep();
 	void ltrIgnoreWake();
 

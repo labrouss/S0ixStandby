@@ -58,6 +58,8 @@
 //              -s0ixclkpm  with -s0ixl12: also enable CLKREQ# (LnkCtl Clock PM) on
 //                          endpoints that advertise it, for the halt only (#9)
 //              s0ixishdelay=S   -s0ixishpm bring-up not before S s awake (30)
+//              -s0ixtpmidle  once at start: firmware TPM (Intel PTT) CRB go idle and
+//                          locality relinquished, as Linux tpm_crb (S0ixTpm.cpp, #22)
 //              (default)   AMT Serial-over-LAN (00:16.3) to D3hot for the Deep
 //                          Idle halt, back to D0 at wake (#13); -s0ixnosold3 off
 //              (default)   clear HPET comparators that equal the stopped main
@@ -376,6 +378,7 @@ bool S0ixStandby::start(IOService *provider)
 	lanPhyReach = bootArg("-s0ixlanphyreach");
 	lanPM = bootArg("-s0ixlanpm") || lanS0ix;
 	lpssPM = bootArg("-s0ixlpssd3");
+	tpmIdle = bootArg("-s0ixtpmidle");
 	pciDump = bootArg("-s0ixpcidump");
 	l12Enabled = bootArg("-s0ixl12");
 	l12ClkPM = l12Enabled && bootArg("-s0ixclkpm");
@@ -525,6 +528,7 @@ bool S0ixStandby::start(IOService *provider)
 	setProperty("IOPlatformSleepAction", (unsigned long long)kActionPriority, 32);
 	setProperty("IOPlatformWakeAction", (unsigned long long)kActionPriority, 32);
 	setupLtrIgnore();
+	setupTpm();
 	if (cstateMask || (pmcDump && counterPage) || gatingPtr || pm1EnPort || gpe0StsPort || traceByte ||
 	    (pciDump && ltrPageOk())) {
 		// Boot-CPU snapshot right around the Deep Idle halt (MSR/MMIO reads only).
@@ -737,6 +741,18 @@ struct ACPITableAccess : public IOACPIPlatformExpert {
 		return (pe->*fn)(name, instance);
 	}
 };
+
+// An ACPI table by signature: the platform expert, else the "ACPI Tables" property.
+const OSData *S0ixStandby::acpiTable(const char *name)
+{
+	IOService *pe = getPlatform();
+	if (IOACPIPlatformExpert *acpi = OSDynamicCast(IOACPIPlatformExpert, pe))
+		if (const OSData *d = ACPITableAccess::get(acpi, name, 0)) return d;
+	if (pe)
+		if (OSDictionary *tables = OSDynamicCast(OSDictionary, pe->getProperty("ACPI Tables")))
+			return OSDynamicCast(OSData, tables->getObject(name));
+	return nullptr;
+}
 
 bool S0ixStandby::setupMeter()
 {

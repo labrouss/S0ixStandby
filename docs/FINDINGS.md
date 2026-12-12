@@ -735,6 +735,64 @@ list is a heuristic of blocks still powered and doesn't use the BIOS table
 (on this machine it still lists GBE, ISH, CSE and CNVI while S0i2.0 is
 reached).
 
+## 18. Firmware TPM (Intel PTT) keeps the CSME up: SLP_S0 on Comet Lake-U (2026-12-12, #22)
+
+Lgdhs123, Lenovo Xiaoxin Pro 13 2019 (81XB, Comet Lake-U / CNP-LP), macOS
+14.8.9. PC10 ~99 % but SLP_S0 = 0, with the PMC power requests for **CSE,
+SUSRAM, RTC and PSF** asserted at the halt (PPRSR `0x1DE0/0x1DE4`: CSE word 0
+bit 27; SUSRAM, RTC, PSF word 1 bits 1, 6, 7) and the ME LTR valid
+(`0x88ff88ff`, ~261 µs). Linux s2idle on the same machine: SLP_S0 119.2 s of
+120 s, with CSME_GATED and MAIN_PLL_OFF latched.
+
+- **Not the MEI driver.** MEI interface D0i3 (`H_D0I3C` 0x14, CIP clear) and
+  PCI D3hot on macOS didn't release the requests. On Linux with `mei_me`
+  blacklisted, all four were clear in early initramfs.
+- **The LTR is a symptom.** Masking the ME LTR at the PMC (`LTR_IGNORE`)
+  didn't withdraw the requests; with them released the ME LTR reads
+  `0x08000800` (no requirement).
+- **The firmware TPM is the link.** In a Linux boot, a plain read of the TPM
+  CRB re-asserted CSE and PSF right after they had cleared. Around
+  ExitBootServices `CRB_LOC_STATE` was `0x83` (locality assigned); by early
+  userspace `0x81` (released), which is what `tpm_crb` does at probe
+  (`tpm_chip_stop`: go idle, then relinquish the locality). macOS has no TPM
+  driver, so a locality the firmware leaves assigned is never released.
+- **Confirmed:** with **Intel PTT disabled in the BIOS**, all four domains
+  gated and SLP_S0 reached **341.6 s of a 346 s sleep (98.7 %)** on battery.
+
+`-s0ixtpmidle` (0.10.0, experimental) does the `tpm_crb` release once at
+start, for machines that keep PTT (BitLocker, Windows Hello). Untested on
+hardware at release. On TGL-and-newer blocker maps the CSME is listed as
+infrastructure and not shown, so this check matters wherever CSE/CSME stays
+requested, not only on Comet Lake.
+
+## 19. Driverless CPU-side functions hold the package at PC2: Raptor Lake-H (2026-12-12, #28)
+
+feifei28912, Lenovo ThinkBook 14 G6 (i5-13500H, RPL-H), macOS 26.7.3,
+WhateverXe 0.8.6 with `-wex-d13-dc9-pwroff`, Ice Lake spoof, AirportItlwm.
+Deep Idle entered and woke cleanly, DC9 at sleep, core CC7 99 %, but the
+package stayed at **PC2 99 %** and SLP_S0 at 0 for days.
+
+- **PMC telemetry** over a 5 min halt (`pmc-sleep-diff.sh`): the PCH side was
+  quiet (`PC2R_DEEP_WAKE_OPI_DMI_SQUELCH` +0, `PC7_PCH_NACK` +0,
+  `PC3_DMI_NOT_BLOCKED` +0, so no DPOF), `PC6_PC10_TARGET` and
+  `PKGC_C10_ENTRANCE_COUNTER` +0. `PC2R_DE_BLOCK_FAIL` 3.7/s and `PC2_TNTE`
+  2.6/s. The PCODE never aimed for a deep package state: the cause was on the
+  CPU side, not a PCH device.
+- **`-s0ixd3` alone: PC2 99 % → PC10 97 %**, first sleep. It put four
+  functions without a macOS driver into D3hot: DPTF (00:04.0, 8086:a71d), GNA
+  (00:08.0, 8086:a74f), the Type-C xHCI (00:0d.2, 8086:a73e) and an O2Micro
+  SD reader (44:00.0, 1217:8621). None of them is in the PCH blocker list.
+- **SLP_S0** then needed the I219: IntelMausi with `-s0ixlans0ix
+  -s0ixlanphyreach` (no valid ME firmware; the PHY answered only with SMBus
+  forced, and the flow completed with the 0.9.1 SMBus fix), which cleared
+  GBE; then `-s0ixhdapm s0ixhdapg=0`, which cleared HDA. Result over 25 min:
+  **PC10 99 %, SLP_S0 99.4 %, S0i3.0 97 %**, 0 dark wakes. `-s0ixlanulp` was
+  set too but has no effect on the driver path.
+- AirportItlwm with `-s0ixwifipm` was enough for the Raptor Lake CNVi
+  (8086:51f1); CNVI stayed listed at the halt without blocking.
+- `s0ix-suggest.sh` (0.9.4+) suggests `-s0ixd3` when the package stays below
+  PC10 without it.
+
 ## Still to capture
 
 - A 30–60 min run of `s2idle-test.sh` for a tighter power number.
