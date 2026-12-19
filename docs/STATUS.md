@@ -28,7 +28,7 @@ machine are in [PLATFORMS](PLATFORMS.md), the measurements in
 | ACPI | SSDT-DEEPIDLE, SSDT-PEPFWD (hidden `PNP0D80`), SSDT-LID-PRW0, SSDT-LIDWAKE, SSDT-PBTN-PRW0, SSDT-BATFULL; `wake-ssdt-gen` writes the lid / power-button tables per machine (validated on two machines) |
 | Wake | power button (`-s0ixpwrbtnwake` for `PWRBTN_EN` off), keyboard (DeepIdleInputWake), lid (PRW0 on the EC GPE) |
 | SLP_S0 blocker maps | Tiger / Alder / Raptor Lake; Cannon / Comet Lake (0.7.0) |
-| Device power | Wi-Fi D3, HDA clock/power gating, ISH suspend, I219 S0ix flow and ULP (ME path), RTS522A, PCIe L1.2, unbound devices in D3, HPET comparator fix |
+| Device power | Wi-Fi D3, HDA clock/power gating, ISH suspend, I219 S0ix flow and ULP (ME path), RTS522A/524A/525A, PCIe L1.2, unbound devices in D3, HPET comparator fix |
 
 ## Waiting on test results
 
