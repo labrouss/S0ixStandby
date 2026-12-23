@@ -362,6 +362,7 @@ private:
 	volatile uint32_t *ishReg {nullptr};
 	UInt8 ishPmCap {0};
 	uint16_t ishDid {0}, ishPmSleep {0xFFFF};
+	uint8_t ishSlot {0x12};   // device number: 0x12 (ICL and later), 0x13 (Cannon / Comet Point)
 	uint32_t ishResetId {0xFFFFFFFFu}, ishFwPre {0}, ishFwPost {0}, ishAckCount {0};
 	uint32_t ishDelayS {30};   // s0ixishdelay=<s>: earliest bring-up, seconds awake since boot
 	void setupIshPM();

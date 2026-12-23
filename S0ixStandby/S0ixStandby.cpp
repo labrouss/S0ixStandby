@@ -221,6 +221,24 @@ static inline void cmosWrite(uint8_t reg, uint8_t v) { outb(0x70, reg); outb(0x7
 // CMOS RAM byte for the sleep trace: 0x38-0x7F in the standard bank (0x70/0x71),
 // 0x80-0xFF in the extended bank (0x72/0x73). Below 0x38 are the RTC registers,
 // the status bytes and the standard checksum area.
+// Intel ISH functions with the same ISHTP IPC (Linux intel-ish-ipc hw-ish.h).
+// Bring-up tested on TGL-LP a0fc and ADL-P 51fc (RPL-U ISH reports 51fc);
+// the others untested. On Cannon Point / Comet Point the ISH is 00:13.0,
+// from Ice Lake on 00:12.0 (#22: CML-LP 00:12.0 is the thermal function).
+static bool isKnownIsh(uint16_t did)
+{
+	switch (did) {
+	case 0x9DFC: case 0xA37C:            // Cannon Point LP / H
+	case 0x02FC: case 0x06FC:            // Comet Point LP / H
+	case 0x34FC:                         // Ice Lake LP
+	case 0xA0FC: case 0x43FC:            // Tiger Lake LP / H
+	case 0x51FC: case 0x54FC: case 0x7AF8: case 0x7A78:   // ADL-P/RPL-U, ADL-N, ADL-S, RPL-S
+		return true;
+	default:
+		return false;
+	}
+}
+
 static inline uint8_t cmosRamRead(uint8_t idx)
 {
 	if (idx & 0x80) { outb(0x72, idx); return inb(0x73); }
@@ -1145,8 +1163,10 @@ void S0ixStandby::scanUnbound()
 			continue;
 		if (base == 0x06 || base == 0x03 || base == 0x05)   // bridges, display, memory: never
 			continue;
-		if (ishPM && dev->getBusNumber() == 0 && dev->getDeviceNumber() == 0x12 && dev->getFunctionNumber() == 0 &&
-		    (dev->configRead32(kIOPCIConfigVendorID) & 0xFFFFu) == 0x8086u)
+		if (ishPM && dev->getBusNumber() == 0 && dev->getFunctionNumber() == 0 &&
+		    (dev->getDeviceNumber() == 0x12 || dev->getDeviceNumber() == 0x13) &&
+		    (dev->configRead32(kIOPCIConfigVendorID) & 0xFFFFu) == 0x8086u &&
+		    isKnownIsh((uint16_t)(dev->configRead32(kIOPCIConfigVendorID) >> 16)))
 			continue;                                       // managed via ISHTP D0i3 (-s0ixishpm), never D3hot
 		{
 			const uint16_t did = (uint16_t)(dev->configRead32(kIOPCIConfigVendorID) >> 16);
@@ -1492,28 +1512,26 @@ void S0ixStandby::setupIshPM()
 		}
 	}
 	ishSearched = true;
+	uint16_t otherDid = 0;
+	uint8_t otherSlot = 0;
 	OSDictionary *match = serviceMatching("IOPCIDevice");
 	OSIterator *it = match ? getMatchingServices(match) : nullptr;
 	OSSafeReleaseNULL(match);
 	if (!it) return;
 	while (OSObject *o = it->getNextObject()) {
 		IOPCIDevice *dev = OSDynamicCast(IOPCIDevice, o);
-		if (!dev || dev->getBusNumber() != 0 || dev->getDeviceNumber() != 0x12 || dev->getFunctionNumber() != 0)
+		if (!dev || dev->getBusNumber() != 0 || dev->getFunctionNumber() != 0 ||
+		    (dev->getDeviceNumber() != 0x12 && dev->getDeviceNumber() != 0x13))
 			continue;
-		if (dev->getClient()) continue;   // leave alone if a driver attached
 		uint32_t id = dev->configRead32(kIOPCIConfigVendorID);
 		if ((id & 0xFFFFu) != 0x8086u) continue;
-		// Known ISH functions with the same ISHTP IPC (Linux intel-ish-ipc):
-		// tested on ADL-P 51fc and TGL-LP a0fc (S0i3.0 on the HP 840 G8);
-		// TGL-H 43fc, ADL-N 54fc, ADL-S/RPL-S 7af8 untested.
 		uint16_t did = (uint16_t)(id >> 16);
-		if (did != 0x51FC && did != 0xA0FC && did != 0x43FC && did != 0x54FC && did != 0x7AF8) {
-			char nb[96];
-			snprintf(nb, sizeof(nb), "00:12.0 8086:%04x: not a known ISH, left alone", did);
-			setProperty("ISH PCI PM", nb);
-			it->release();
-			return;
+		if (!isKnownIsh(did)) {
+			// 00:12.0 is the thermal function on Cannon / Comet Point: keep looking
+			if (!otherDid) { otherDid = did; otherSlot = (uint8_t)dev->getDeviceNumber(); }
+			continue;
 		}
+		if (dev->getClient()) continue;   // leave alone if a driver attached
 		UInt8 pm = 0;
 		if (!dev->findPCICapability(kIOPCIPowerManagementCapability, &pm) || !pm) continue;
 		IOMemoryMap *m = dev->mapDeviceMemoryWithIndex(0);
@@ -1528,14 +1546,21 @@ void S0ixStandby::setupIshPM()
 	}
 	it->release();
 	if (!ishDev) {
-		setProperty("ISH PCI PM", "no unbound Intel ISH function at 00:12.0");
+		char nb[120];
+		if (otherDid)
+			snprintf(nb, sizeof(nb), "no unbound known Intel ISH at 00:12.0 / 00:13.0 (00:%02x.0 8086:%04x is not an ISH)",
+			         otherSlot, otherDid);
+		else
+			snprintf(nb, sizeof(nb), "no unbound Intel ISH function at 00:12.0 / 00:13.0");
+		setProperty("ISH PCI PM", nb);
 		return;
 	}
+	ishSlot = (uint8_t)ishDev->getDeviceNumber();
 
 	uint16_t pm = ishDev->configRead16(ishPmCap + 4);
 	uint16_t cmd = ishDev->configRead16(kIOPCIConfigCommand);
 	if (pm == 0xFFFFu) {
-		setProperty("ISH PCI PM", "00:12.0 config unreadable");
+		setProperty("ISH PCI PM", ishSlot == 0x13 ? "00:13.0 config unreadable" : "00:12.0 config unreadable");
 		return;
 	}
 	if ((pm & 3u) != 0) {
@@ -1572,8 +1597,8 @@ void S0ixStandby::setupIshPM()
 	}
 
 	char buf[160];
-	snprintf(buf, sizeof(buf), "00:12.0 8086:%04x: %s (-s0ixishpm, rid=0x%x, FWSTS 0x%08x, PMCSR 0x%04x)",
-	         ishDid, ishReady ? "ready" : "not ready", ishResetId, fs, ishDev->configRead16(ishPmCap + 4));
+	snprintf(buf, sizeof(buf), "00:%02x.0 8086:%04x: %s (-s0ixishpm, rid=0x%x, FWSTS 0x%08x, PMCSR 0x%04x)",
+	         ishSlot, ishDid, ishReady ? "ready" : "not ready", ishResetId, fs, ishDev->configRead16(ishPmCap + 4));
 	setProperty("ISH PCI PM", buf);
 	LOG("ISH %s", buf);
 }
@@ -2974,8 +2999,8 @@ void S0ixStandby::publish()
 	}
 	if (ishDev && snap.ishValid) {
 		char s[180];
-		snprintf(s, sizeof(s), "00:12.0 8086:%04x: ISHTP suspend ack=%u, FWSTS 0x%08x->0x%08x, PMCSR D%u(0x%04x)",
-		         ishDid, snap.ishAckCount, snap.ishFwPre, snap.ishFwPost, snap.ishPmSleep & 3, snap.ishPmSleep);
+		snprintf(s, sizeof(s), "00:%02x.0 8086:%04x: ISHTP suspend ack=%u, FWSTS 0x%08x->0x%08x, PMCSR D%u(0x%04x)",
+		         ishSlot, ishDid, snap.ishAckCount, snap.ishFwPre, snap.ishFwPost, snap.ishPmSleep & 3, snap.ishPmSleep);
 		setProperty("ISH PCI power state", s);
 	}
 	if (hibResume) {

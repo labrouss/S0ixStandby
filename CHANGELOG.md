@@ -1,6 +1,17 @@
 # Changelog
 
-## 0.10.22 (unreleased)
+## 0.10.23 (unreleased)
+
+- `-s0ixishpm` finds the ISH at 00:13.0 too (#22). On Cannon Point and
+  Comet Point PCHs the ISH is 00:13.0 and 00:12.0 is the thermal function,
+  so a Lenovo Xiaoxin Pro 13 (CML-U, i7-10710U) got "00:12.0 8086:02f9:
+  not a known ISH" and its ISH (02fc) stayed listed as a blocker. Known
+  ISH device IDs now include Cannon Point LP/H (9dfc, a37c), Comet Point
+  LP/H (02fc, 06fc), Ice Lake (34fc) and RPL-S (7a78), all untested. The
+  properties name the slot used; `-s0ixd3` leaves a known ISH at either
+  slot alone when `-s0ixishpm` is set.
+
+## 0.10.22 (2026-12-22)
 
 - `Total residency us` is published as 0 from the start. It appeared only
   after the first wake, so the app had no "before" value at the first sleep
