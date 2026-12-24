@@ -362,7 +362,12 @@ if [ -n "$LIDD" ] && [ -n "$ARM" ] && printf '%s' "$LIDD" | grep -q 'PRW0 none';
 	LG=$(printf '%s' "$LIDD" | grep -oE '_PRW GPE 0x[0-9a-fA-F]+' | grep -oE '0x[0-9a-fA-F]+')
 	if ! printf '%s' "$ARM" | grep -qiE "GPE ${LG:-none}([^0-9a-f]|$)|\\(EC\\)"; then
 		if [ -n "$LG" ]; then W="its _PRW GPE $LG isn't armed for Deep Idle"; else W="it has no _PRW, so macOS arms no GPE for it"; fi
-		say "Lid ${LIDD%%:*}: $W. If opening the lid doesn't wake it, run macos/wake-ssdt-gen.sh."
+		if arg s0ixhaltgpe || arg s0ixlidpoll; then :
+		else
+			say "Lid ${LIDD%%:*}: $W. If opening the lid doesn't wake it, run macos/wake-ssdt-gen.sh," \
+			    "or arm the lid's GPE for the halt only with s0ixhaltgpe=<GPE> (experimental; the GPE is in the lid's _Lxx/_Exx handler," \
+			    "and lid close keeps working because macOS still handles that GPE while awake, #39)."
+		fi
 	fi
 fi
 

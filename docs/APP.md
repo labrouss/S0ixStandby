@@ -71,7 +71,8 @@ hardware is here (an AHCI controller for the SATA flags, an Intel ISH for
 `-s0ixishpm`, a CRB TPM for `-s0ixtpmidle`, ...), with the kext's own report
 for the flag. "Relevant here" hides the flags whose hardware this machine
 doesn't have. "Copy boot-args with suggestions" gives one line for
-config.plist.
+config.plist. The lid flags (`s0ixhaltgpe`, `s0ixlidpoll`) show as relevant
+when the lid has no `_PRW` or its GPE isn't armed for the halt.
 
 ## What to try next
 

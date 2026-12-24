@@ -137,6 +137,19 @@ enum Relevance {
         case "-s0ixgpureset", "-s0ixnogpureset", "-s0ixgpuprobe":
             if let g = prop("GPU"), g.contains("not supported") { return Verdict(relevant: false, why: "no Gen11/Gen12 Intel iGPU") }
             return nil
+        case "s0ixhaltgpe", "s0ixlidpoll":
+            // For a lid whose GPE macOS doesn't arm for Deep Idle.
+            guard let lid = prop("Lid device") else { return nil }
+            if lid.contains("_PRW none") { return Verdict(relevant: true, why: "the lid has no _PRW: macOS arms no wake GPE for it") }
+            if let armed = prop("Wake GPEs armed during halt"),
+               let g = lid.range(of: #"_PRW GPE 0x[0-9a-fA-F]+"#, options: .regularExpression) {
+                let gpe = String(lid[g].dropFirst(9)).lowercased()
+                if !armed.lowercased().contains("gpe " + gpe) {
+                    return Verdict(relevant: true, why: "the lid's _PRW GPE \(gpe) isn't armed for the halt")
+                }
+                return Verdict(relevant: false, why: "the lid's GPE \(gpe) is already armed for Deep Idle")
+            }
+            return nil
         case "-s0ixwifipm":
             if let w = prop("Wi-Fi driver") { return Verdict(relevant: true, why: "Wi-Fi: \(w)") }
             return nil
@@ -168,6 +181,8 @@ enum Relevance {
         case "-s0ixacnortc": return ["AC RTC wake block"]
         case "-s0ixrefclk": return ["Display refclk workaround"]
         case "-s0ixpcidump": return ["PME status at wake"]
+        case "s0ixhaltgpe": return ["Halt GPEs", "Halt GPEs last sleep", "Lid device"]
+        case "s0ixlidpoll": return ["Lid poll", "Lid device"]
         default: return []
         }
     }

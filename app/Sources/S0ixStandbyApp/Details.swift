@@ -24,13 +24,14 @@ enum DetailSections {
                 note: "Live blockers are taken every 10 s while awake, when many blocks are normally on."),
         Block(id: "Wake", keys: [
             "Last wake source", "Wake GPEs armed during halt", "PM1_EN during halt", "Power button",
-            "Power button device", "Lid device", "EC wake", "EC GPE at last halt", "EC GPE now", "EC wakes",
+            "Power button device", "Lid device", "Halt GPEs", "Halt GPEs last sleep", "Lid poll", "EC wake", "EC GPE at last halt", "EC GPE now", "EC wakes",
             "AC RTC wake block", "AC RTC wake blocks", "On AC (last check)", "Battery full state"], note: nil),
         Block(id: "Devices", keys: [
             "Wi-Fi driver", "Wi-Fi PCI PM", "Wi-Fi PCI power state", "HDA PCI PM", "HDA PCI power state",
             "ISH PCI PM", "ISH PCI power state", "SOL PCI PM", "SOL PCI power state", "LAN PCI PM",
             "LAN PCI power state", "RTS522A PM", "RTS524A PM", "RTS525A PM", "D3 unbound devices", "D3 devices",
-            "PCI-PM L1.2 (sleep)", "PCI-PM L1.2 last sleep"], note: nil),
+            "PCI-PM L1.2 (sleep)", "PCI-PM L1.2 last sleep", "PME status at wake", "TPM CRB",
+            "SATA link PM", "SATA Slumber", "SATA D3", "SATA DevSleep exit"], note: nil),
         Block(id: "GPU", keys: [
             "GPU", "GPU state after sleep", "GPU reset", "GPU reset count", "GPU retained count",
             "GPU registers at sleep", "GPU registers at wake", "GPU NVRAM record"], note: nil),

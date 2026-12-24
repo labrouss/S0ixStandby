@@ -13,6 +13,11 @@
   sleep and wake, stopped after 20 failures. Nothing hardcoded: the method
   comes from the user's SSDT (example for the Surface Laptop 3 in
   docs/examples). No timer without the boot-arg. `Lid poll`.
+- App: Help marks `s0ixhaltgpe` / `s0ixlidpoll` relevant when the lid has
+  no `_PRW` or its GPE isn't armed for the halt, with `Halt GPEs`, `Lid
+  poll` and `Lid device` under them; Details shows the new properties and
+  the SATA, TPM CRB and PME ones. s0ix-suggest's lid hint mentions
+  `s0ixhaltgpe`.
 - Wake path: `SATA D3` / `SATA DevSleep exit` and `PME status at wake` are
   now published from the publish timer, not from the wake platform action,
   which must not write the registry.
