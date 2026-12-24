@@ -613,6 +613,17 @@ bool S0ixStandby::start(IOService *provider)
 		if (liveTimer) liveTimer->setTimeoutMS(10000);
 	}
 
+	// Lid _PRW stops macOS from handling lid GPE while awake.
+	// LID0.LPOL calls that handler which notifies when the state changes.
+	uint32_t lidArg = 0;
+	if (workLoop && PE_parse_boot_argn("-s0ixlidpoll", &lidArg, sizeof(lidArg))) {
+		lidTimer = IOTimerEventSource::timerEventSource(this, &S0ixStandby::lidTimerFired);
+		if (lidTimer && workLoop->addEventSource(lidTimer) != kIOReturnSuccess)
+			OSSafeReleaseNULL(lidTimer);
+		if (lidTimer) lidTimer->setTimeoutMS(20000);
+		setProperty("Lid poll", lidTimer ? "starting" : "timer failed");
+	}
+
 	registerService();
 	LOG("started on %s (Intel 0x%x, Microsoft 0x%x, AMD 0x%x, dsm %s)",
 	    lps0->getName(), dsmMask[kIntel], dsmMask[kMicrosoft], dsmMask[kAMD],
@@ -621,8 +632,47 @@ bool S0ixStandby::start(IOService *provider)
 	return true;
 }
 
+void S0ixStandby::lidTimerFired(OSObject *owner, IOTimerEventSource *sender)
+{
+	S0ixStandby *self = OSDynamicCast(S0ixStandby, owner);
+	if (!self) return;
+
+	if (!self->lidDev) {
+		if (IORegistryIterator *it = IORegistryIterator::iterateOver(gIOACPIPlane, kIORegistryIterateRecursively)) {
+			while (IORegistryEntry *e = it->getNextObject()) {
+				IOACPIPlatformDevice *d = OSDynamicCast(IOACPIPlatformDevice, e);
+				if (d && !strcmp(d->getName(), "LID0")) {
+					d->retain();
+					self->lidDev = d;
+					break;
+				}
+			}
+			it->release();
+		}
+	}
+
+	IOReturn r = self->lidDev ? self->lidDev->evaluateObject("LPOL") : kIOReturnNotFound;
+	if (r == kIOReturnSuccess) {
+		if (self->lidFailures || !self->getProperty("Lid poll OK")) {
+			self->setProperty("Lid poll", "running");
+			self->setProperty("Lid poll OK", true);
+		}
+		self->lidFailures = 0;
+	} else if (++self->lidFailures >= 20) {
+		char buf[48];
+		snprintf(buf, sizeof(buf), "stopped: LID0.LPOL failed 0x%x", r);
+		self->setProperty("Lid poll", buf);
+		return;
+	}
+	sender->setTimeoutMS(500);
+}
+
 void S0ixStandby::stop(IOService *provider)
 {
+	if (lidTimer) {
+		lidTimer->cancelTimeout();
+		if (workLoop) workLoop->removeEventSource(lidTimer);
+	}
 	if (publishTimer) {
 		publishTimer->cancelTimeout();
 		if (workLoop) workLoop->removeEventSource(publishTimer);

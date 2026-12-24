@@ -129,6 +129,12 @@ private:
 	void publishBlockers();
 	void publishLiveBlockers();
 	OSArray *blockerNames(const uint8_t *gatingBytesPtr, char *line, size_t lineSize);
+	// -s0ixlidpoll: run the lid's ACPI handler from a timer (experimental)
+	IOTimerEventSource *lidTimer {nullptr};
+	static void lidTimerFired(OSObject *owner, IOTimerEventSource *sender);
+	IOACPIPlatformDevice *lidDev {nullptr};
+	uint32_t lidFailures {0};
+
 	IOTimerEventSource *liveTimer {nullptr};
 	static void liveTimerFired(OSObject *owner, IOTimerEventSource *sender);
 	void d3Enter();
