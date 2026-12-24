@@ -1,6 +1,23 @@
 # Changelog
 
-## 0.11.3 (unreleased)
+## 0.11.4 (unreleased)
+
+- `s0ixhaltgpe=<list>` (experimental, #39): arms the listed GPEs in
+  GPE0_EN for the Deep Idle halt only and puts them back at the active
+  action. For a lid or button whose GPE has no `_PRW`: adding `_PRW` makes
+  macOS treat the GPE as wake-only, so lid close stopped sleeping on a
+  Surface Laptop 3. `Halt GPEs`, `Halt GPEs last sleep`.
+- `s0ixlidpoll=<METHOD>`, `s0ixlidpollms=<N>` (experimental, from pnxl's
+  PR #39, reworked): evaluates METHOD on the lid device (`_HID PNP0C0D`,
+  any name) every N ms while awake (default 1000, 100-10000), paused across
+  sleep and wake, stopped after 20 failures. Nothing hardcoded: the method
+  comes from the user's SSDT (example for the Surface Laptop 3 in
+  docs/examples). No timer without the boot-arg. `Lid poll`.
+- Wake path: `SATA D3` / `SATA DevSleep exit` and `PME status at wake` are
+  now published from the publish timer, not from the wake platform action,
+  which must not write the registry.
+
+## 0.11.3 (2026-12-24)
 
 - docs: `-s0ixsatadevslp` after RTC maintenance wakes (#30): 5 h 19 min on
   battery with five maintenance dark wakes, SLP_S0 back after each (last

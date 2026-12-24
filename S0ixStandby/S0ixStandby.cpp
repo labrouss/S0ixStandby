@@ -599,6 +599,8 @@ bool S0ixStandby::start(IOService *provider)
 	setupLtrIgnore();
 	setupTpm();
 	setupPme();
+	setupHaltGpe();
+	setupLidPoll();
 	if (cstateMask || (pmcDump && counterPage) || gatingPtr || pm1EnPort || gpe0StsPort || traceByte ||
 	    (pciDump && ltrPageOk())) {
 		// Boot-CPU snapshot right around the Deep Idle halt (MSR/MMIO reads only).
@@ -623,6 +625,12 @@ bool S0ixStandby::start(IOService *provider)
 
 void S0ixStandby::stop(IOService *provider)
 {
+	if (lidTimer) {
+		lidTimer->cancelTimeout();
+		if (workLoop) workLoop->removeEventSource(lidTimer);
+		OSSafeReleaseNULL(lidTimer);
+	}
+	OSSafeReleaseNULL(lidDev);
 	if (publishTimer) {
 		publishTimer->cancelTimeout();
 		if (workLoop) workLoop->removeEventSource(publishTimer);
@@ -1981,6 +1989,7 @@ IOReturn S0ixStandby::callPlatformFunction(const OSSymbol *functionName, bool wa
 					pwrbtnArmed = true;
 				}
 			}
+			haltGpeArm();
 			if (ecArm) {
 				// Last thing before the halt: macOS has set up its wake GPEs.
 				uint16_t p = (uint16_t)(gpe0EnPort + ecGpe / 8);
@@ -2024,6 +2033,7 @@ IOReturn S0ixStandby::callPlatformFunction(const OSSymbol *functionName, bool wa
 					gpe0EnAtWake[i] = inb((uint16_t)(gpe0EnPort + i));
 				}
 				wakeInfoValid = true;
+				haltGpeRestore();
 			}
 			if (pmcDump && counterPage && pmcHaltValid) {
 				for (uint32_t i = 0; i < 1024; i++) pmcAtActive[i] = counterPage[i];
@@ -2537,6 +2547,7 @@ void S0ixStandby::publishWakeInfo()
 		setProperty("EC GPE at last halt", buf);
 		setProperty("EC wakes", (unsigned long long)ecWakeCount, 32);
 	}
+	publishHaltGpe();
 }
 
 // Power source state for the sleep action, which must not touch the registry.
@@ -2662,6 +2673,7 @@ void S0ixStandby::battTimerFired(OSObject *owner, IOTimerEventSource *sender)
 
 void S0ixStandby::onSleep()
 {
+	lidPollPause();
 	lastSleepType = 0;
 	if (IOPMrootDomain *root = getPMRootDomain())
 		if (OSNumber *n = OSDynamicCast(OSNumber, root->getProperty("IOPMSystemSleepType")))
@@ -2772,8 +2784,6 @@ void S0ixStandby::onWake()
 	lanWake();
 	lpssWake();
 	sataSlumberWake();
-	sataPublishWake();
-	pmePublish();
 	// Before any driver wakes: Apple's accelerator restarts the engines later.
 	if (gpuMMIO) {
 		dispCapture(dispAtWake, &dispAtSleep);
@@ -2832,6 +2842,7 @@ void S0ixStandby::onWake()
 		totalResidencyUs += snap.residencyAddedUs;
 	}
 	pendingPublish = true;
+	lidPollResume();
 	trace(kTraceWakeEnd);
 
 	// Do not touch the registry from the platform-action context.
@@ -2844,6 +2855,9 @@ void S0ixStandby::publishTimerFired(OSObject *owner, IOTimerEventSource *sender)
 	S0ixStandby *self = OSDynamicCast(S0ixStandby, owner);
 	if (!self) return;
 	if (self->pendingPublish) {
+		// Registry writes from the wake: here, not in the platform action.
+		self->sataPublishWake();
+		self->pmePublish();
 		self->publish();
 		// The framebuffer restores the display a few seconds after the wake
 		// action: take a second look once it should be done.

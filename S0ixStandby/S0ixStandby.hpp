@@ -444,6 +444,22 @@ private:
 	uint8_t sataWakeHow {0};   // 1 read, 2 read with decoding briefly on, 3 BAR5 reset
 	uint8_t sataPmCap {0};
 	void sataEarlyWake();
+	// s0ixhaltgpe / s0ixlidpoll (S0ixLid.cpp, #39)
+	bool haltGpe {false};
+	uint8_t haltGpeMask[16] {}, haltGpeArmed[16] {};
+	void setupHaltGpe();
+	void haltGpeArm();
+	void haltGpeRestore();
+	void publishHaltGpe();
+	IOTimerEventSource *lidTimer {nullptr};
+	IOACPIPlatformDevice *lidDev {nullptr};
+	char lidMethod[8] {};
+	uint32_t lidPollMs {1000}, lidFailures {0};
+	bool lidPaused {false}, lidStopped {false}, lidRunning {false};
+	void setupLidPoll();
+	static void lidTimerFired(OSObject *owner, IOTimerEventSource *sender);
+	void lidPollPause();
+	void lidPollResume();
 	// PME_Status at wake (S0ixPme.cpp, #9)
 	static constexpr uint32_t kMaxPme = 40;
 	IOPCIDevice *pmeDev[kMaxPme] {};
