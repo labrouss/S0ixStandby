@@ -11,6 +11,7 @@ extension AppModel {
         case details = "Details"
         case setup = "Setup check"
         case report = "Report for GitHub"
+        case help = "Help"
 
         var id: String { rawValue }
 
@@ -23,6 +24,7 @@ extension AppModel {
             case .details: return "list.bullet.rectangle"
             case .setup: return "checklist"
             case .report: return "doc.text"
+            case .help: return "questionmark.circle"
             }
         }
     }
@@ -62,6 +64,7 @@ struct MainWindow: View {
                     case .details: DetailsView()
                     case .setup: SetupView()
                     case .report: ReportView()
+                    case .help: HelpView()
                     }
                 }
                 .padding(24)

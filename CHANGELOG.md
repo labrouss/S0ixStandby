@@ -1,6 +1,19 @@
 # Changelog
 
-## 0.11.1 (unreleased)
+## 0.11.2 (unreleased)
+
+App, new Help pane:
+- Every boot-arg from docs/BOOT-ARGS.md (shipped in the app, the one
+  source), checked against this machine: set now, suggested by What to try
+  next, experimental, and whether its hardware is here (AHCI controller,
+  Intel ISH, Realtek RTS52xA, I219 LAN, HD Audio, a CRB TPM, a Gen11/12
+  iGPU), from the PCI functions in the IORegistry and the kext's
+  properties, with the kext's own report for the flag below it.
+- Filters: relevant here (default), set now, all; search; issue numbers
+  link to GitHub. "Copy boot-args with suggestions" gives this boot's line
+  plus the suggested flags, for config.plist.
+
+## 0.11.1 (2026-12-24)
 
 App, new Tests pane:
 - Sleep test: N RTC-woken sleeps (1-5) of a chosen length (1-30 min), with

@@ -31,6 +31,8 @@ printf 'APPL????' > "$APP/Contents/PkgInfo"
 # ../VERSION, so it goes next to the scripts folder.
 cp ../macos/*.sh "$APP/Contents/Resources/scripts/"
 cp ../VERSION "$APP/Contents/Resources/VERSION"
+# The Help pane reads the boot-args table from the docs (one source).
+cp ../docs/BOOT-ARGS.md "$APP/Contents/Resources/BOOT-ARGS.md"
 plutil -lint "$APP/Contents/Info.plist"
 
 # App icon: every size from the 1024 px master, then the .icns.

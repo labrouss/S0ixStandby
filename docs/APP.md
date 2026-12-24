@@ -63,6 +63,16 @@ reboot apart (with and without a flag) can be compared; a run or a
 comparison copies as a GitHub reply. From Terminal the same test is
 `sudo bash s0ix-sleeptest.sh N SECONDS`.
 
+## Help
+
+Every boot-arg from [BOOT-ARGS](BOOT-ARGS.md), checked against this machine:
+whether it's set, whether What to try next suggests it, and whether its
+hardware is here (an AHCI controller for the SATA flags, an Intel ISH for
+`-s0ixishpm`, a CRB TPM for `-s0ixtpmidle`, ...), with the kext's own report
+for the flag. "Relevant here" hides the flags whose hardware this machine
+doesn't have. "Copy boot-args with suggestions" gives one line for
+config.plist.
+
 ## What to try next
 
 ![What to try next: two suggestions and the flags already set](images/app/try-next.png)
