@@ -51,6 +51,18 @@ wake; its battery figures two minutes later, when the gauge has caught up.
 Sleeps taken while the app wasn't running come from `pmset -g log` ("not seen
 by the app"): one row per user sleep, maintenance re-sleeps included in it.
 
+## Tests
+
+A sleep test the way the issues ask for one: one or more RTC-woken sleeps of
+a fixed length (`pmset relative wake` + `pmset sleepnow`), with one
+administrator prompt. The app checks battery vs AC first and, with
+`-s0ixishpm`, waits until the ISH is ready. Each sleep shows SLP_S0, PC10,
+the S0i3.0 share, dark wakes, drain, the wake source and `PME status at
+wake`. Runs are saved with the boot-args of their boot, so two runs a
+reboot apart (with and without a flag) can be compared; a run or a
+comparison copies as a GitHub reply. From Terminal the same test is
+`sudo bash s0ix-sleeptest.sh N SECONDS`.
+
 ## What to try next
 
 ![What to try next: two suggestions and the flags already set](images/app/try-next.png)

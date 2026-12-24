@@ -6,6 +6,7 @@ extension AppModel {
     enum Pane: String, CaseIterable, Identifiable {
         case lastSleep = "Last sleep"
         case history = "History"
+        case tests = "Tests"
         case suggestions = "What to try next"
         case details = "Details"
         case setup = "Setup check"
@@ -17,6 +18,7 @@ extension AppModel {
             switch self {
             case .lastSleep: return "moon.zzz"
             case .history: return "chart.bar"
+            case .tests: return "stopwatch"
             case .suggestions: return "lightbulb"
             case .details: return "list.bullet.rectangle"
             case .setup: return "checklist"
@@ -55,6 +57,7 @@ struct MainWindow: View {
                     switch model.section ?? .lastSleep {
                     case .lastSleep: LastSleepView()
                     case .history: HistoryView()
+                    case .tests: TestsView()
                     case .suggestions: SuggestionsView()
                     case .details: DetailsView()
                     case .setup: SetupView()

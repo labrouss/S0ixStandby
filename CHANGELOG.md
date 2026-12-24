@@ -1,6 +1,23 @@
 # Changelog
 
-## 0.11.0 (unreleased)
+## 0.11.1 (unreleased)
+
+App, new Tests pane:
+- Sleep test: N RTC-woken sleeps (1-5) of a chosen length (1-30 min), with
+  one administrator prompt. Before the first sleep it checks battery vs AC
+  and waits for the ISH when `-s0ixishpm` is set and it isn't ready yet.
+  Each sleep is recorded by History and kept with what the kext reported at
+  that wake (`PME status at wake`, blockers at the halt, ISH state).
+- Runs are saved (`tests.json`, last 30) with the boot-args and kext
+  version of their boot; any two can be compared side by side, with the
+  boot-args that differ, e.g. the same test with and without a flag.
+- "Copy as GitHub reply": a run or a comparison as a Markdown table,
+  redacted like the report.
+- New script `macos/s0ix-sleeptest.sh N SECONDS` (installed with the
+  others) runs the same test from Terminal; `/tmp/S0ixStandby-test.stop`
+  stops it after the current sleep.
+
+## 0.11.0 (2026-12-24)
 
 App, History and Recent sleeps:
 - A sleep's row appears with the first refresh after the wake (~8 s) instead

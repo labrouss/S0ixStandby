@@ -40,6 +40,10 @@ final class AppModel: ObservableObject {
     @Published var section: Pane? = .lastSleep
     @Published var report = ""
     @Published private(set) var makingReport = false
+    /// Tests pane (Tests.swift): the running test, its status line, saved runs.
+    @Published var activeTest: TestRun?
+    @Published var testStatus: String?
+    @Published var testRuns: [TestRun] = TestStore.load()
 
     /// The script's GitHub "latest release" lookup; off unless chosen in
     /// Setup check (the Toggle there binds the same defaults key).
@@ -194,6 +198,7 @@ final class AppModel: ObservableObject {
                 self.history.append(r)
                 self.history.sort { $0.start < $1.start }
                 HistoryStore.save(self.history)
+                self.testRecorded(r)
                 historyLog.info("recorded sleep of \(Int(r.hours * 60)) min, SLP_S0 \(r.slpS0Percent ?? -1) %")
             }
         }
@@ -207,6 +212,7 @@ final class AppModel: ObservableObject {
         awaitingBatteryId = nil
         HistoryStore.fillBattery(&history[i])
         HistoryStore.save(history)
+        testRecorded(history[i])
     }
 
     /// A sleep noted before a restart: give its battery figures to the row
