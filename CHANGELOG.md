@@ -1,6 +1,35 @@
 # Changelog
 
-## 0.10.23 (unreleased)
+## 0.11.0 (unreleased)
+
+App, History and Recent sleeps:
+- A sleep's row appears with the first refresh after the wake (~8 s) instead
+  of two minutes later; the battery "after" values are filled in at two
+  minutes, when the gauge has caught up.
+- The pending sleep is saved to disk at sleep time. After an app or machine
+  restart right after a wake (a reboot to install a new build), the row
+  pmset's log provides gets the battery figures noted before the sleep.
+- Backfilled rows from pmset's log no longer duplicate a sleep: a logged
+  sleep that overlaps another row (the app's own, or an earlier logged one:
+  a maintenance re-sleep inside the same user sleep) is left out. Existing
+  history.json files are cleaned once on load.
+- `pmset -g log` runs once per refresh: the record takes its dark wakes from
+  that refresh, and lines older than the 14-day window or without
+  Sleep/Wake are skipped before any regex or date parsing.
+- SLP_S0 % of a sleep without dark wakes uses the kext's TSC length, not the
+  wall clock (which added ~20 s of entry and exit: 92 % instead of 99 % for
+  a 4-minute sleep). The first sleep after a boot gets its SLP_S0 % with
+  kexts older than 0.10.22 too.
+- Drain: shorter sleeps on battery show the percent used; all show the
+  average power in W, from the battery's raw capacity x voltage.
+
+Kext and docs:
+- docs: `-s0ixsatadevslp` confirmed (#30): Dynabook G83/HS with a SATA boot
+  SSD, SLP_S0 99.8 % over 1 h 29 min on battery (was 0), DevSleep taken at
+  sleep and left in ~100 ms at wake, `SATA_PG` 1, no `-s0ixsatad3` needed.
+  PLATFORMS row, BOOT-ARGS.
+
+## 0.10.23 (2026-12-23)
 
 - `-s0ixishpm` finds the ISH at 00:13.0 too (#22). On Cannon Point and
   Comet Point PCHs the ISH is 00:13.0 and 00:12.0 is the thermal function,

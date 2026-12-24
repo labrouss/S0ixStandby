@@ -51,6 +51,13 @@ final class AppModel: ObservableObject {
     /// Keeps App Nap from delaying the record of a sleep.
     private var recordActivity: NSObjectProtocol?
     private var lastWake: Date?
+    /// A wake whose sleep is recorded at the next refresh (two-step record:
+    /// the row first, the battery "after" two minutes later).
+    private var recordAtRefresh: Date?
+    private var awaitingBatteryId: String?
+    /// A pending sleep from before the app (or the machine) restarted: its
+    /// battery figures go to the matching pmset-log row.
+    private var orphan: PendingSleep? = PendingStore.load()
 
     init() {
         LoginItem.setDefaultOnce()
@@ -61,7 +68,8 @@ final class AppModel: ObservableObject {
             let k = KextReader.read()
             let b = Battery.read()
             let p = PendingSleep(start: Date(), totalResidencyUs: k.number("Total residency us"),
-                                 battery: b?.percent, onAC: b?.onAC ?? true)
+                                 battery: b?.percent, energyMWh: Battery.energyMWh(), onAC: b?.onAC ?? true)
+            PendingStore.save(p)
             historyLog.info("willSleep: residency \(p.totalResidencyUs ?? -1) us, battery \(p.battery ?? -1) %")
             Task { @MainActor in self?.sleepStarting(p) }
         }
@@ -70,6 +78,7 @@ final class AppModel: ObservableObject {
             historyLog.info("didWake")
             Task { @MainActor in
                 self?.lastWake = woke
+                self?.recordAtRefresh = woke
                 if self?.recordActivity == nil {
                     self?.recordActivity = ProcessInfo.processInfo.beginActivity(
                         options: [.userInitiatedAllowingIdleSystemSleep], reason: "Recording the last sleep")
@@ -82,10 +91,14 @@ final class AppModel: ObservableObject {
                     Task { @MainActor in self?.refresh() }
                 }
             }
-            // The battery gauge refreshes about once a minute: record the
-            // sleep two minutes after the wake.
+            // The row appears with the first refresh after the wake; the
+            // battery gauge refreshes about once a minute, so its "after"
+            // values are filled in two minutes after the wake.
             DispatchQueue.main.asyncAfter(deadline: .now() + 120) {
-                Task { @MainActor in self?.recordSleep(woke: woke) }
+                Task { @MainActor in
+                    if self?.recordAtRefresh == woke { self?.recordSleep(woke: woke, darkWakeTimes: nil) }
+                    self?.fillBattery()
+                }
             }
         }
         timer = Timer.scheduledTimer(withTimeInterval: 120, repeats: true) { [weak self] _ in
@@ -153,20 +166,28 @@ final class AppModel: ObservableObject {
     var lastRecord: SleepRecord? { history.last }
 
     private func sleepStarting(_ p: PendingSleep) {
-        // Asleep again before the last sleep was recorded: record it now.
-        if let w = lastWake, let old = pending, old.start < w { recordSleep(woke: w) }
+        // Asleep again before the last sleep was recorded: record it now, with
+        // the battery as it is (the next sleep starts from the same reading).
+        if let w = lastWake, let old = pending, old.start < w { recordSleep(woke: w, darkWakeTimes: nil, battery: true) }
+        else { fillBattery() }
+        recordAtRefresh = nil
         pending = p
     }
 
-    private func recordSleep(woke: Date) {
-        if let a = recordActivity { ProcessInfo.processInfo.endActivity(a); recordActivity = nil }
+    private func recordSleep(woke: Date, darkWakeTimes: [Date]?, battery: Bool = false) {
+        recordAtRefresh = nil
         guard let p = pending, p.start < woke else {
             historyLog.info("record: no sleep noted before this wake (app started after it?)")
             return
         }
         pending = nil
+        PendingStore.save(nil)
+        if !battery { awaitingBatteryId = ISO8601DateFormatter().string(from: p.start) }
+        // Off the main thread: without this refresh's dark wakes, finish()
+        // runs pmset itself.
         Task.detached(priority: .utility) {
-            let r = HistoryStore.finish(p, end: woke)
+            var r = HistoryStore.finish(p, end: woke, darkWakeTimes: darkWakeTimes)
+            if battery { HistoryStore.fillBattery(&r) }
             await MainActor.run {
                 // Replaces a pmset-log entry for the same sleep, if one came first.
                 self.history.removeAll { $0.fromLog == true && abs($0.start.timeIntervalSince(r.start)) < 90 }
@@ -175,6 +196,38 @@ final class AppModel: ObservableObject {
                 HistoryStore.save(self.history)
                 historyLog.info("recorded sleep of \(Int(r.hours * 60)) min, SLP_S0 \(r.slpS0Percent ?? -1) %")
             }
+        }
+    }
+
+    /// Two minutes after the wake: the battery "after" values of the sleep
+    /// recorded at the first refresh.
+    private func fillBattery() {
+        if let a = recordActivity { ProcessInfo.processInfo.endActivity(a); recordActivity = nil }
+        guard let id = awaitingBatteryId, let i = history.firstIndex(where: { $0.id == id }) else { return }
+        awaitingBatteryId = nil
+        HistoryStore.fillBattery(&history[i])
+        HistoryStore.save(history)
+    }
+
+    /// A sleep noted before a restart: give its battery figures to the row
+    /// pmset's log provides for it. The "after" values only when the app is
+    /// running again within 15 minutes of that wake.
+    private func adoptOrphan() {
+        guard let o = orphan else { return }
+        if let i = history.firstIndex(where: { abs($0.start.timeIntervalSince(o.start)) < 90 }) {
+            if history[i].fromLog == true {
+                history[i].onAC = o.onAC
+                history[i].batteryStart = o.battery
+                history[i].energyStartMWh = o.energyMWh
+                if Date().timeIntervalSince(history[i].end) < 900 { HistoryStore.fillBattery(&history[i]) }
+                HistoryStore.save(history)
+                historyLog.info("history: battery figures added to a sleep noted before a restart")
+            }
+            orphan = nil
+            PendingStore.save(nil)
+        } else if Date().timeIntervalSince(o.start) > 86400 {
+            orphan = nil
+            PendingStore.save(nil)
         }
     }
 
@@ -213,9 +266,14 @@ final class AppModel: ObservableObject {
         var setup: Setup
         var sinceBoot: SinceBoot?
         var logged: [SleepRecord]
+        var darkWakeTimes: [Date]?
+        /// When collect() began: a refresh that started before the wake
+        /// doesn't record the sleep.
+        var started: Date
     }
 
     nonisolated private static func collect(network: Bool) -> Collected {
+        let started = Date()
         let k = KextReader.read()
         let summary = SleepSummary.from(k, tscFrequency: Shell.sysctlUInt64("machdep.tsc.frequency"))
 
@@ -247,7 +305,9 @@ final class AppModel: ObservableObject {
                          gpuHang: GpuHang.check(),
                          setup: setup,
                          sinceBoot: pm.sinceBoot,
-                         logged: pm.sleeps)
+                         logged: pm.sleeps,
+                         darkWakeTimes: pm.ok ? pm.darkWakeTimes : nil,
+                         started: started)
     }
 
     private func apply(_ c: Collected) {
@@ -260,12 +320,15 @@ final class AppModel: ObservableObject {
         gpuHang = c.gpuHang
         setup = c.setup
         sinceBoot = c.sinceBoot
+        // The sleep that just ended: its row now, from this refresh's figures.
+        if let w = recordAtRefresh, pending != nil, c.started >= w { recordSleep(woke: w, darkWakeTimes: c.darkWakeTimes) }
         let merged = HistoryStore.merge(history, with: c.logged)
         if merged.count != history.count {
             historyLog.info("history: added \(merged.count - self.history.count) sleep(s) from the pmset log")
             history = merged
             HistoryStore.save(history)
         }
+        adoptOrphan()
         lastRefresh = Date()
         refreshing = false
         refreshStarted = nil

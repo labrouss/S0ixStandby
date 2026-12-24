@@ -210,14 +210,10 @@ struct BatteryPanel: View {
                     Label(String(format: "used %.1f %%", used) + " in " + SleepSummary.duration(record.hours * 3600),
                           systemImage: "square.fill").foregroundStyle(Theme.warn)
                     Spacer()
-                    if let d = record.drainPerHour {
-                        Text(String(format: "%.2f %%/h", d)).font(.callout.weight(.semibold)).monospacedDigit()
-                    } else {
-                        Text("drain shown for sleeps of 1 h or more").font(.caption).foregroundStyle(.secondary)
-                    }
+                    Text(record.drainText).font(.callout.weight(.semibold)).monospacedDigit()
                 }
                 .font(.caption)
-                Text("From the battery's own capacity reading, before the sleep and two minutes after the wake (not the rounded percentage macOS shows).")
+                Text("From the battery's own capacity reading, before the sleep and two minutes after the wake (not the rounded percentage macOS shows). %/h from a sleep of an hour; W is the average power from raw capacity × voltage, and for a sleep of a few minutes it includes the two awake minutes, so it reads high.")
                     .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -318,7 +314,7 @@ struct RecentSleepsPanel: View {
                     }
                 }
                 if records.isEmpty {
-                    Text("Fills as the machine sleeps with the app running: each sleep is recorded two minutes after the wake.")
+                    Text("Fills as the machine sleeps with the app running: each sleep appears a few seconds after the wake, its battery figures two minutes later.")
                         .font(.callout).foregroundStyle(.secondary)
                 } else {
                     SleepTable(records: records)
@@ -350,7 +346,7 @@ struct SleepTable: View {
                     Text(r.deepest)
                     Text(r.slpS0Percent.map { String(format: "%.1f %%", $0) } ?? "–")
                     Text(r.darkWakes.map { "\($0)" } ?? "–")
-                    Text(r.drainPerHour.map { String(format: "%.2f %%/h", $0) } ?? (r.onAC ? "on AC" : "–"))
+                    Text(r.drainText)
                 }
                 .font(.callout.monospacedDigit())
             }
@@ -365,7 +361,7 @@ struct HistoryView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text("History").font(.largeTitle.bold())
-            Text("Sleeps taken while the app was running. SLP_S0 covers the whole sleep, dark wakes included. Drain is shown for sleeps of an hour or more on battery.")
+            Text("Sleeps taken while the app was running. SLP_S0 covers the whole sleep, dark wakes included. Drain: %/h for sleeps of an hour or more on battery, the percent used for shorter ones, and the average power in W.")
                 .foregroundStyle(.secondary)
 
             if model.history.isEmpty {

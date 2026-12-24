@@ -44,9 +44,12 @@ dark wakes included, so its SLP_S0 is lower when there were dark wakes
 ![History: SLP_S0 per sleep chart and a table of sleeps](images/app/history.png)
 
 Every sleep with its length, power source, deepest substate, SLP_S0 over the
-whole sleep, dark wakes and battery drain (%/h, for sleeps of an hour or more
-on battery). Sleeps taken while the app wasn't running come from
-`pmset -g log` and show a dash where only the kext could have measured.
+whole sleep, dark wakes and battery drain: %/h for sleeps of an hour or more
+on battery, the percent used for shorter ones, and the average power in W from
+the battery's raw capacity x voltage. A row appears a few seconds after the
+wake; its battery figures two minutes later, when the gauge has caught up.
+Sleeps taken while the app wasn't running come from `pmset -g log` ("not seen
+by the app"): one row per user sleep, maintenance re-sleeps included in it.
 
 ## What to try next
 
