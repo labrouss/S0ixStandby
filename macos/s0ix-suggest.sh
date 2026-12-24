@@ -154,6 +154,11 @@ if [ -n "$CC7" ] && [ -n "$CC6" ] && [ "$CC7" -eq 0 ] && [ "$CC6" -ge 50 ]; then
 	    "Use the Ice Lake CPUID spoof (Cpuid1Data E5060700 00000000 00000000 00000000) on Tiger/Alder/Raptor Lake." \
 	    "docs/SETUP.md \"CPUID spoof and Deep Idle\"."
 fi
+# First PMC LTR entry with a sub-millisecond requirement at the halt that
+# wasn't ignored (-s0ixpcidump): "index name value", e.g. "1 SOUTHPORT_B 307us".
+LTRHIT=$(printf '%s\n' "$P" | grep -m1 '"PMC LTR at halt (IPs with a requirement)"' \
+	| sed 's/^[^=]*= (//; s/)$//; s/","/"\n/g; s/"//g' | grep -E '[0-9]+ us req' | grep -v 'ignored' \
+	| sed -nE 's/^ *([0-9]+) ([A-Z0-9_]+) .* ([0-9]+) us req.*/\1 \2 \3us/p' | head -1)
 if [ "$SHORT" -eq 0 ] && [ -n "$PC10" ] && [ "$PC10" -lt 90 ]; then
 	W1=$(printf '%s' "$DISP" | grep -oE 'PWR_WELL_CTL1 0x[0-9a-f]+' | grep -oE '0x[0-9a-f]+$')
 	W2=$(printf '%s' "$DISP" | grep -oE 'CTL2 0x[0-9a-f]+' | grep -oE '0x[0-9a-f]+$')
@@ -161,6 +166,14 @@ if [ "$SHORT" -eq 0 ] && [ -n "$PC10" ] && [ "$PC10" -lt 90 ]; then
 		say "PC10 only ${PC10} %: the display power wells were still on at sleep (CTL1 ${W1:-?}, CTL2 ${W2:-?})." \
 		    "That's for the display driver: WhateverXe with the display sleep wells patch (-wex-d13-sleep-wells, #299)," \
 		    "or with NootedGreen the eDP / DMC / HPD steps from #7. docs/SETUP.md \"Recommended setup\"."
+	elif [ -n "$LTRHIT" ] && ! arg s0ixltrignore; then
+		# A port that still asks for a sub-millisecond latency at the halt keeps
+		# the package out of PC10 (G83/HS: RealtekCardReader bound, Idle yet
+		# SOUTHPORT_B 307 us; s0ixltrignore=0x2 -> PC10 99 %, SLP_S0 99 %, #30).
+		set -- $LTRHIT
+		say "PC10 only ${PC10} %: ${2} (LTR index ${1}) still asks for ${3} at the halt." \
+		    "If the device behind it is idle in sleep (a card reader whose driver keeps its LTR, for example)," \
+		    "s0ixltrignore=$(printf '0x%x' $(( 1 << $1 ))) has the PMC ignore it for the halt only (experimental, BOOT-ARGS)."
 	elif arg -s0ixpcidump; then
 		say "PC10 only ${PC10} % with -s0ixpcidump set: that flag can itself keep the package shallow (E16: PC3 with it, PC10 99 % without, #14)." \
 		    "Compare a sleep without it first; if PC10 recovers, narrow it down with -s0ixpcidump s0ixpcidumpmask=1, =2, =4 (BOOT-ARGS)."

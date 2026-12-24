@@ -1,6 +1,17 @@
 # Changelog
 
-## 0.11.2 (unreleased)
+## 0.11.3 (unreleased)
+
+- docs: `-s0ixsatadevslp` after RTC maintenance wakes (#30): 5 h 19 min on
+  battery with five maintenance dark wakes, SLP_S0 back after each (last
+  stretch 99.1 %, S0i3.0), DevSleep held to the final wake. PLATFORMS row.
+- s0ix-suggest: with PC10 low and `-s0ixpcidump`'s "PMC LTR at halt" showing
+  a port that still asks for a sub-millisecond latency (not ignored), it
+  suggests the `s0ixltrignore` bit for it (#30: G83/HS with
+  RealtekCardReader bound, `SOUTHPORT_B` 307 µs, `s0ixltrignore=0x2` -> PC10
+  99 %, SLP_S0 99.1 %). PLATFORMS and BOOT-ARGS note it.
+
+## 0.11.2 (2026-12-24)
 
 App, new Help pane:
 - Every boot-arg from docs/BOOT-ARGS.md (shipped in the app, the one
