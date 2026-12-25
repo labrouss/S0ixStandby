@@ -1,6 +1,18 @@
 # Changelog
 
-## 0.11.8 (unreleased)
+## 0.11.9 (unreleased)
+
+- Ice Lake-LP platform table (`cpu-7e`, from pnxl's PR #40): the Cannon
+  Point map plus Ice Lake's ninth byte (Linux `icl_reg_map`), names as
+  `pch_ip_power_gating_status` lists them on a Surface Laptop 3. Ice Lake
+  had no table, so no blockers were reported. Non-blocking IPs copied from
+  Cannon / Comet Lake, unverified.
+- `s0ixhaltgpe=0x4d` still arrived as "M" on the Surface Laptop 3 with
+  0.11.5 (#39): the NVRAM route didn't find the boot-args there. A single
+  number is now also taken as the number `PE_parse_boot_argn` stores, and
+  `Halt GPEs` says where the boot-args came from.
+
+## 0.11.8 (2026-12-25)
 
 - docs: BOOT-ARGS `-s0ixhdapm` explains the HDA PGCTL bits (datasheet): bits
   0/1 are power-gating *disable* bits, so `s0ixhdapg=0` lets the domains

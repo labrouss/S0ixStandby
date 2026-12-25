@@ -25,6 +25,7 @@ void s0ixLog(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 // with a digit ("0x4d", "51fc") as a number, not as text (#39), so string
 // boot-args are read from the boot-args NVRAM variable (/options) instead.
 bool s0ixBootArgString(const char *name, char *out, size_t size);
+extern const char *s0ixBootArgSource;
 // Intel I219 generation for the e1000e S0ix flow (S0ixPci.cpp): 0 none, 1 CNP..TGP, 2 ADP+.
 uint8_t s0ixI219Gen(uint16_t did);
 

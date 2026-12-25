@@ -47,8 +47,12 @@ static bool acpiNameOk(const char *s)
 void S0ixStandby::setupHaltGpe()
 {
 	char arg[96] = {};
-	if (!s0ixBootArgString("s0ixhaltgpe", arg, sizeof(arg))) return;
-	char buf[160];
+	if (!s0ixBootArgString("s0ixhaltgpe", arg, sizeof(arg))) {
+		uint64_t probe = 0;
+		if (!PE_parse_boot_argn("s0ixhaltgpe", &probe, sizeof(probe))) return;   // not set
+		arg[0] = 0;                                                               // a number: below
+	}
+	char buf[220];
 	size_t n = 0;
 	uint32_t count = 0;
 	const char *p = arg;
@@ -76,9 +80,18 @@ void S0ixStandby::setupHaltGpe()
 		count++;
 	}
 	if (!count) {
-		snprintf(buf, sizeof(buf), "s0ixhaltgpe=%s: no valid GPE number, ignored", arg);
+		// A single number ("0x4d") is stored by PE_parse_boot_argn as a number,
+		// not as text: take it that way when the text route didn't work (#39).
+		uint64_t v = 0;
+		if (PE_parse_boot_argn("s0ixhaltgpe", &v, sizeof(v)) && v < sizeof(haltGpeMask) * 8) {
+			haltGpeMask[v / 8] |= (uint8_t)(1u << (v % 8));
+			count = 1;
+		}
+	}
+	if (!count) {
+		snprintf(buf, sizeof(buf), "s0ixhaltgpe=%s: no valid GPE number, ignored (boot-args from: %s)", arg, s0ixBootArgSource);
 	} else {
-		snprintf(buf, sizeof(buf), "on (s0ixhaltgpe):");
+		snprintf(buf, sizeof(buf), "on (s0ixhaltgpe, boot-args from %s):", s0ixBootArgSource);
 		n = strlen(buf);
 		for (uint32_t i = 0; i < sizeof(haltGpeMask); i++)
 			for (uint32_t b = 0; b < 8; b++)

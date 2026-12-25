@@ -128,13 +128,18 @@ static uint32_t gLogNext;
 static volatile bool gLogDirty;
 static IOSimpleLock *gLogLock;
 
+// Where s0ixBootArgString found the boot-args last (for "Halt GPEs" etc.).
+const char *s0ixBootArgSource = "not read";
+
 bool s0ixBootArgString(const char *name, char *out, size_t size)
 {
 	if (!name || !out || size < 2) return false;
 	out[0] = 0;
 	char args[1024] = {};
 	bool have = false;
+	s0ixBootArgSource = "NVRAM /options not found";
 	if (IORegistryEntry *opt = IORegistryEntry::fromPath("/options", gIODTPlane)) {
+		s0ixBootArgSource = "NVRAM /options has no boot-args";
 		OSObject *o = opt->getProperty("boot-args");
 		if (OSString *str = OSDynamicCast(OSString, o)) {
 			strlcpy(args, str->getCStringNoCopy(), sizeof(args));
@@ -145,6 +150,7 @@ bool s0ixBootArgString(const char *name, char *out, size_t size)
 			args[len] = 0;
 			have = true;
 		}
+		if (have) s0ixBootArgSource = "NVRAM boot-args";
 		opt->release();
 	}
 	if (have) {
