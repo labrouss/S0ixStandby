@@ -7,6 +7,10 @@
   the EC: on the EliteBook 840 G8 lid open didn't wake, the power LED kept
   breathing until a key press, and an SSDT with `_PRW` caused GPU hangs).
   `s0ixhaltgpe` stays the hint for a lid on its own GPE.
+- `EC GPE at last halt` says whether the bit `-s0ixecwake` set was still set
+  when the halt ended. On the EliteBook 840 G8 it wasn't (`Wake GPEs armed
+  during halt` without 0x6e): macOS rewrites GPE0_EN after the quiesce
+  action, so the property claimed "armed" while EC events couldn't wake.
 - Help: `-s0ixecwake` / `-s0ixecfilter` relevant when the EC GPE is off
   during the halt, with `EC GPE at last halt` and `EC wakes` under them.
 

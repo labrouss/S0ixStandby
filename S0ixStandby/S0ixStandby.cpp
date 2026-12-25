@@ -2586,8 +2586,14 @@ void S0ixStandby::publishWakeInfo()
 	if (!n) snprintf(buf, sizeof(buf), "none");
 	setProperty("Wake GPEs armed during halt", buf);
 	if (ecGpe != 0xFFFFFFFF) {
+		// Whether the bit set at the quiesce action was still set when the halt
+		// ended: on some machines macOS rewrites GPE0_EN after the quiesce
+		// action (EliteBook 840 G8), and then the EC can't wake the halt.
+		bool held = wakeInfoValid && ecGpe / 8 < sizeof(gpe0EnAtWake) && ((gpe0EnAtWake[ecGpe / 8] >> (ecGpe % 8)) & 1);
 		snprintf(buf, sizeof(buf), "%s by macOS%s", ecEnAtHalt ? "enabled" : "disabled",
-		         ecWake && !ecEnAtHalt ? ", armed by -s0ixecwake" : "");
+		         !(ecWake && !ecEnAtHalt) ? ""
+		         : held ? ", armed by -s0ixecwake (held to the halt)"
+		                : ", armed by -s0ixecwake but cleared again before the halt (macOS rewrote GPE0_EN): EC events can't wake it");
 		setProperty("EC GPE at last halt", buf);
 		setProperty("EC wakes", (unsigned long long)ecWakeCount, 32);
 	}

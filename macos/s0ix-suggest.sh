@@ -363,7 +363,11 @@ if [ -n "$LIDD" ] && [ -n "$ARM" ] && printf '%s' "$LIDD" | grep -q 'PRW0 none';
 	if ! printf '%s' "$ARM" | grep -qiE "GPE ${LG:-none}([^0-9a-f]|$)|\\(EC\\)"; then
 		if [ -n "$LG" ]; then W="its _PRW GPE $LG isn't armed for Deep Idle"; else W="it has no _PRW, so macOS arms no GPE for it"; fi
 		ECH=$(prop "EC GPE at last halt")
-		if arg s0ixhaltgpe || arg s0ixlidpoll; then :
+		if printf '%s' "$ECH" | grep -q 'cleared again before the halt'; then
+			say "Lid ${LIDD%%:*}: -s0ixecwake set the EC GPE, but macOS cleared it again before the halt (\"EC GPE at last halt\")," \
+			    "so the EC can't wake this machine that way. A PRW0 for the EC GPE in an SSDT is the way here: macOS arms PRW0 GPEs" \
+			    "for Deep Idle itself (macos/wake-ssdt-gen.sh). Check it for GPU hangs after lid wakes before keeping it."
+		elif arg s0ixhaltgpe || arg s0ixlidpoll; then :
 		elif printf '%s' "$ECH" | grep -q 'disabled by macOS' && ! arg -s0ixecwake; then
 			# Lid behind the EC (a _Qxx query): its event comes on the EC GPE, which
 			# macOS leaves off for Deep Idle (840 G8: lid open didn't wake, an SSDT
