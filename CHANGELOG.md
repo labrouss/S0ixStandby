@@ -1,6 +1,13 @@
 # Changelog
 
-## 0.11.7 (unreleased)
+## 0.11.8 (unreleased)
+
+- docs: BOOT-ARGS `-s0ixhdapm` explains the HDA PGCTL bits (datasheet): bits
+  0/1 are power-gating *disable* bits, so `s0ixhdapg=0` lets the domains
+  gate (HP ZBook Power G7, CML-H: `HDA_PGD0` / `HDA_PGD3` off the blocker
+  list, #22); `0x10` clears only the gating-disable bits.
+
+## 0.11.7 (2026-12-25)
 
 - wake-ssdt-gen.sh: `LID_PRW0=1` writes a PRW0-only SSDT-LID-PRW0 for a lid
   without `_PRW` (instead of SSDT-LIDWAKE's `_PRW` on the EC GPE, which can
