@@ -97,6 +97,7 @@ static inline void snAdd(size_t &n, size_t cap, int r)
 	n = (add < cap - n) ? (n + add) : (cap - 1);
 }
 #include <IOKit/IOLib.h>
+#include <IOKit/IODeviceTreeSupport.h>
 #include <IOKit/acpi/IOACPIPlatformExpert.h>
 #include <IOKit/pwr_mgt/RootDomain.h>
 #include <libkern/OSByteOrder.h>
@@ -126,6 +127,49 @@ static uint64_t gLogTime[kLogLines];
 static uint32_t gLogNext;
 static volatile bool gLogDirty;
 static IOSimpleLock *gLogLock;
+
+bool s0ixBootArgString(const char *name, char *out, size_t size)
+{
+	if (!name || !out || size < 2) return false;
+	out[0] = 0;
+	char args[1024] = {};
+	bool have = false;
+	if (IORegistryEntry *opt = IORegistryEntry::fromPath("/options", gIODTPlane)) {
+		OSObject *o = opt->getProperty("boot-args");
+		if (OSString *str = OSDynamicCast(OSString, o)) {
+			strlcpy(args, str->getCStringNoCopy(), sizeof(args));
+			have = true;
+		} else if (OSData *d = OSDynamicCast(OSData, o)) {
+			size_t len = d->getLength() < sizeof(args) - 1 ? d->getLength() : sizeof(args) - 1;
+			memcpy(args, d->getBytesNoCopy(), len);
+			args[len] = 0;
+			have = true;
+		}
+		opt->release();
+	}
+	if (have) {
+		size_t nl = strlen(name);
+		for (const char *p = args; *p; ) {
+			while (*p == ' ' || *p == '\t') p++;
+			const char *tok = p;
+			while (*p && *p != ' ' && *p != '\t') p++;
+			if ((size_t)(p - tok) > nl && !strncmp(tok, name, nl) && tok[nl] == '=') {
+				size_t vl = (size_t)(p - tok) - nl - 1;
+				if (vl >= size) vl = size - 1;
+				memcpy(out, tok + nl + 1, vl);
+				out[vl] = 0;
+				return vl > 0;
+			}
+		}
+	}
+	// Not in NVRAM (passed another way): PE_parse_boot_argn, right for text
+	// that doesn't start with a digit.
+	char tmp[128] = {};
+	if (!PE_parse_boot_argn(name, tmp, sizeof(tmp) - 1)) return false;
+	if (!(tmp[0] >= ' ' && tmp[0] <= '~')) return false;   // stored as a number: unusable
+	strlcpy(out, tmp, size);
+	return out[0] != 0;
+}
 
 void s0ixLog(const char *fmt, ...)
 {
@@ -394,7 +438,7 @@ bool S0ixStandby::start(IOService *provider)
 	// (4 hex digits) or by bus-0 slot (dd.f, hex), comma separated (#9).
 	{
 		char t[96] = {};
-		if (PE_parse_boot_argn("s0ixd3skip", t, sizeof(t) - 1)) {
+		if (s0ixBootArgString("s0ixd3skip", t, sizeof(t))) {
 			const char *c = t;
 			while (*c && d3SkipCount < kMaxD3Skip) {
 				while (*c == ',' || *c == ' ') c++;

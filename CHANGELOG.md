@@ -1,6 +1,15 @@
 # Changelog
 
-## 0.11.4 (unreleased)
+## 0.11.5 (unreleased)
+
+- Boot-args with a text value (`s0ixhaltgpe`, `s0ixlidpoll`, `s0ixd3skip`)
+  are read from the boot-args NVRAM variable. `PE_parse_boot_argn` stores a
+  value starting with a digit as a number, so `s0ixhaltgpe=0x4d` arrived as
+  "M" and was ignored (#39), and `s0ixd3skip=51fc` would have been lost too.
+- `Halt GPEs last sleep` also says whether the bit was still enabled when
+  the halt ended and whether its status was set at wake.
+
+## 0.11.4 (2026-12-24)
 
 - `s0ixhaltgpe=<list>` (experimental, #39): arms the listed GPEs in
   GPE0_EN for the Deep Idle halt only and puts them back at the active

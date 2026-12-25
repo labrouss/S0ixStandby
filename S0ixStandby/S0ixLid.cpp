@@ -47,7 +47,7 @@ static bool acpiNameOk(const char *s)
 void S0ixStandby::setupHaltGpe()
 {
 	char arg[96] = {};
-	if (!PE_parse_boot_argn("s0ixhaltgpe", arg, sizeof(arg))) return;
+	if (!s0ixBootArgString("s0ixhaltgpe", arg, sizeof(arg))) return;
 	char buf[160];
 	size_t n = 0;
 	uint32_t count = 0;
@@ -131,9 +131,13 @@ void S0ixStandby::publishHaltGpe()
 		for (uint32_t b = 0; b < 8; b++) {
 			if (!(haltGpeMask[i] & (1u << b))) continue;
 			bool armed = (haltGpeArmed[i] >> b) & 1;
+			bool held = (gpe0EnAtWake[i] >> b) & 1;    // still enabled when the halt ended
 			bool fired = (gpe0StsAtWake[i] >> b) & 1;
-			snAdd(n, sizeof(buf), snprintf(buf + n, sizeof(buf) - n, "%sGPE 0x%x %s%s", n ? "; " : "", i * 8 + b,
-			      armed ? "armed by s0ixhaltgpe" : "already armed by macOS", fired ? ", woke the halt" : ""));
+			snAdd(n, sizeof(buf), snprintf(buf + n, sizeof(buf) - n, "%sGPE 0x%x %s%s%s", n ? "; " : "", i * 8 + b,
+			      armed ? "armed by s0ixhaltgpe" : "already armed by macOS",
+			      armed && !held ? ", but cleared again before the halt ended" : "",
+			      fired ? (held ? ", status set at wake (woke the halt)" : ", status set at wake (not armed then)")
+			            : ", status clear at wake"));
 		}
 	if (!n) snprintf(buf, sizeof(buf), "none in the GPE0 block (%u GPEs)", gpe0Half * 8u);
 	setProperty("Halt GPEs last sleep", buf);
@@ -142,7 +146,7 @@ void S0ixStandby::publishHaltGpe()
 void S0ixStandby::setupLidPoll()
 {
 	char m[16] = {};
-	if (!PE_parse_boot_argn("s0ixlidpoll", m, sizeof(m))) return;
+	if (!s0ixBootArgString("s0ixlidpoll", m, sizeof(m))) return;
 	if (!acpiNameOk(m)) {
 		char b[80];
 		snprintf(b, sizeof(b), "off: s0ixlidpoll=%s is not an ACPI method name (1-4 of A-Z 0-9 _)", m);
