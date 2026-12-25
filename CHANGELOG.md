@@ -11,6 +11,10 @@
   when the halt ended. On the EliteBook 840 G8 it wasn't (`Wake GPEs armed
   during halt` without 0x6e): macOS rewrites GPE0_EN after the quiesce
   action, so the property claimed "armed" while EC events couldn't wake.
+- wake-ssdt-gen.sh: `LID_PRW0=1` writes a PRW0-only SSDT-LID-PRW0 for a lid
+  without `_PRW` (instead of SSDT-LIDWAKE's `_PRW` on the EC GPE, which can
+  make macOS treat the EC GPE as wake-only while awake); the LIDWAKE output
+  says so.
 - Help: `-s0ixecwake` / `-s0ixecfilter` relevant when the EC GPE is off
   during the halt, with `EC GPE at last halt` and `EC wakes` under them.
 

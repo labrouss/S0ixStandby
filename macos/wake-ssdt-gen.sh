@@ -11,6 +11,7 @@
 # the lid event came through the EC.
 #
 #   ./wake-ssdt-gen.sh [output dir]           (default ./wake-ssdt)
+#   LID_PRW0=1 ./wake-ssdt-gen.sh             (lid without _PRW: a PRW0-only table instead of a _PRW)
 #   IOREG_FILE=saved.txt ./wake-ssdt-gen.sh   (a saved "ioreg -rd1 -c S0ixStandby -w0")
 set -u
 OUT=${1:-./wake-ssdt}
@@ -62,9 +63,11 @@ header() { # $1 name, $2 what
  * $1 for this machine, written by macos/wake-ssdt-gen.sh (S0ixStandby).
  * $2
  * Side effect: any EC event (battery, AC, charging, thermal) can then wake the
- * machine. Test on battery first, then on AC while charging, and watch
- * "Since boot ... dark wakes" in s0ix-status.sh. Not for the HP EliteBook
- * 840 G8 (EC dark wakes led to GFX0 hangs there).
+ * machine. Use it with -s0ixecfilter: the kext answers those EC events inside
+ * the halt and goes back to sleep without a dark wake, and only lets real ones
+ * (the lid) wake. Without the filter, the EC dark wakes led to GFX0 hangs on
+ * the HP EliteBook 840 G8. Test on battery first, then on AC while charging,
+ * and watch "Since boot ... dark wakes" and "EC replay result" in s0ix-status.sh.
  */
 EOF
 }
@@ -88,8 +91,12 @@ else
 		echo "$LPATH: no EC GPE found (set s0ixecgpe=0xNN if the EC has one); can't write a table."
 	elif armed "$EC"; then
 		echo "$LPATH: the EC GPE $EC is already armed during the halt; a table wouldn't add anything."
-	elif has "$LID" "_PRW"; then
-		echo "$LPATH: _PRW ${LPRW:-GPE block} isn't armed for Deep Idle -> SSDT-LID-PRW0 (PRW0 on EC GPE $EC)."
+	elif has "$LID" "_PRW" || [ "${LID_PRW0:-0}" = 1 ]; then
+		if has "$LID" "_PRW"; then
+			echo "$LPATH: _PRW ${LPRW:-GPE block} isn't armed for Deep Idle -> SSDT-LID-PRW0 (PRW0 on EC GPE $EC)."
+		else
+			echo "$LPATH has no _PRW; LID_PRW0=1 -> SSDT-LID-PRW0 (only a PRW0 on EC GPE $EC, no _PRW)."
+		fi
 		note_ec
 		F="$OUT/SSDT-LID-PRW0.dsl"
 		{ header "SSDT-LID-PRW0" "PRW0 on $LPATH: AppleACPIPlatform arms EC GPE $EC for S0 wake (no _PRW rename)."
@@ -107,6 +114,8 @@ EOF
 		} > "$F"; echo "  wrote $F"; compile "$F"
 	else
 		echo "$LPATH has no _PRW -> SSDT-LIDWAKE (a _PRW on EC GPE $EC)."
+		echo "  A _PRW on the EC GPE can make macOS treat that GPE as wake-only while awake (EC events"
+		echo "  handled late or not at all). If that causes trouble, try LID_PRW0=1 $0 for a PRW0-only table."
 		note_ec
 		F="$OUT/SSDT-LIDWAKE.dsl"
 		{ header "SSDT-LIDWAKE" "A _PRW on $LPATH (it has none) pointing at EC GPE $EC."
