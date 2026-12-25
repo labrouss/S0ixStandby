@@ -1,6 +1,16 @@
 # Changelog
 
-## 0.11.5 (unreleased)
+## 0.11.6 (unreleased)
+
+- s0ix-suggest: a lid without `_PRW` while macOS leaves the EC GPE off for
+  the halt now suggests `-s0ixecwake -s0ixecfilter` first (lid handled by
+  the EC: on the EliteBook 840 G8 lid open didn't wake, the power LED kept
+  breathing until a key press, and an SSDT with `_PRW` caused GPU hangs).
+  `s0ixhaltgpe` stays the hint for a lid on its own GPE.
+- Help: `-s0ixecwake` / `-s0ixecfilter` relevant when the EC GPE is off
+  during the halt, with `EC GPE at last halt` and `EC wakes` under them.
+
+## 0.11.5 (2026-12-25)
 
 - Boot-args with a text value (`s0ixhaltgpe`, `s0ixlidpoll`, `s0ixd3skip`)
   are read from the boot-args NVRAM variable. `PE_parse_boot_argn` stores a

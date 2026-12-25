@@ -137,10 +137,21 @@ enum Relevance {
         case "-s0ixgpureset", "-s0ixnogpureset", "-s0ixgpuprobe":
             if let g = prop("GPU"), g.contains("not supported") { return Verdict(relevant: false, why: "no Gen11/Gen12 Intel iGPU") }
             return nil
+        case "-s0ixecwake", "-s0ixecfilter":
+            guard let ec = prop("EC GPE at last halt") else { return nil }
+            if ec.contains("disabled by macOS") {
+                return Verdict(relevant: true, why: "macOS leaves the EC GPE off during the halt: a lid or key handled by the EC can't wake (use both flags together)")
+            }
+            return Verdict(relevant: false, why: "the EC GPE is already enabled during the halt")
         case "s0ixhaltgpe", "s0ixlidpoll":
             // For a lid whose GPE macOS doesn't arm for Deep Idle.
             guard let lid = prop("Lid device") else { return nil }
-            if lid.contains("_PRW none") { return Verdict(relevant: true, why: "the lid has no _PRW: macOS arms no wake GPE for it") }
+            if lid.contains("_PRW none") {
+                if let ec = prop("EC GPE at last halt"), ec.contains("disabled by macOS") {
+                    return Verdict(relevant: true, why: "the lid has no _PRW; if the EC handles it, -s0ixecwake -s0ixecfilter is the simpler fix")
+                }
+                return Verdict(relevant: true, why: "the lid has no _PRW: macOS arms no wake GPE for it")
+            }
             if let armed = prop("Wake GPEs armed during halt"),
                let g = lid.range(of: #"_PRW GPE 0x[0-9a-fA-F]+"#, options: .regularExpression) {
                 let gpe = String(lid[g].dropFirst(9)).lowercased()
@@ -176,7 +187,7 @@ enum Relevance {
         case "-s0ixnohpetfix": return ["HPET comparator fix"]
         case "-s0ixecfilter", "s0ixecignore": return ["EC replay result"]
         case "s0ixltrignore": return ["LTR ignore", "LTR ignore last sleep"]
-        case "-s0ixecwake": return ["EC wake"]
+        case "-s0ixecwake": return ["EC wake", "EC GPE at last halt", "EC wakes"]
         case "s0ixtrace": return ["Sleep trace"]
         case "-s0ixacnortc": return ["AC RTC wake block"]
         case "-s0ixrefclk": return ["Display refclk workaround"]
