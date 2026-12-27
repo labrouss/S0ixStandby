@@ -20,8 +20,12 @@ gives PC10 again.
   start the firmware (FORCE_POWER, wait for FW_READY up to 1 s, as Linux at
   every resume), then the same suspend sequence; it stays off at wake and
   starts by itself when a dock is plugged in. 840 G8: PC10 99 % after a dock
-  session on either port (4 of 4). Known limit: still PC8 after a session in
-  which the dock was moved between the laptop's two ports. The HPD itself
+  session on one port in 4 of 5 runs (without the flag: PC8 every time).
+  Known limits: still PC8 after a session in which the dock was moved
+  between the laptop's two ports, and in one single-port run. In that test
+  series the internal display froze once after a wake. It also happened
+  without `-s0ixtbtpm` (with WhateverXe's dock flags; macOS wrote a
+  gpuRestart report), so it's the display driver, not this flag. The HPD itself
   stays until reboot (no ACPI method clears it: TcssSsdt's IOM mailbox
   DEC_HPD_COUNT is never called), so the restart runs at every sleep; the
   report shows how long FW_READY took.
