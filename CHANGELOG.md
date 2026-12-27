@@ -1,61 +1,55 @@
 # Changelog
 
-## 0.12.0 (unreleased)
+## 0.12.0 (2026-12-27)
 
 Thunderbolt (integrated, Ice Lake and later; no macOS driver for its
-controller). On the EliteBook 840 G8 sleep stays at PC3 with a dock and at
-PC8 after unplugging it, until a reboot; before any dock use it's PC10.
-Measured with the new diag (840 G8): after unplugging, the controller's
-firmware is already off (FW_READY 0, FORCE_POWER 0), as on a fresh boot; the
-PC8 also happens without WhateverXe's Type-C code (-wex-tc-* / -wex-tbt-dp
-off); every bus-0 PCI power state, the PMC LTRs (ISH LTR ignored too) and the
-PMC LPM requirement status match a PC10 sleep except two unnamed bits; and it
-stays after further sleeps. So it isn't the controller firmware or the PCH:
-the IOM port status below is the next look at the CPU's Type-C side.
+controller). On the EliteBook 840 G8 sleep reached PC10 before any dock use,
+but stayed at PC3 docked and at **PC8 after unplugging the dock, until a
+reboot**. Found with the new read-only diag: it isn't the display driver (also
+without WhateverXe's Type-C flags), the PCH (bus-0 PCI states, PMC LTRs, LPM
+status as in a PC10 sleep), or the Type-C root port links. The Thunderbolt
+firmware stops by itself after the unplug (FW_READY 0, FORCE_POWER 0) but not
+cleanly. The IOM still reports the dock's HPD on that port, which is the sign
+of it. Starting the firmware and stopping it with Linux's suspend sequence
+gives PC10 again.
 
+- `-s0ixtbtpm` (experimental): at the Deep Idle sleep action, with nothing
+  connected. If FORCE_POWER is on: Linux's `icl_nhi_suspend` (LC mailbox
+  PREPARE_FOR_RESET, then FORCE_POWER off), undone first at the wake action.
+  If it's already off but a Type-C port still reports HPD from Thunderbolt:
+  start the firmware (FORCE_POWER, wait for FW_READY up to 1 s, as Linux at
+  every resume), then the same suspend sequence; it stays off at wake and
+  starts by itself when a dock is plugged in. 840 G8: PC10 99 % after a dock
+  session on either port (4 of 4). Known limit: still PC8 after a session in
+  which the dock was moved between the laptop's two ports. The HPD itself
+  stays until reboot (no ACPI method clears it: TcssSsdt's IOM mailbox
+  DEC_HPD_COUNT is never called), so the restart runs at every sleep; the
+  report shows how long FW_READY took.
 - `-s0ixtbtdiag` (read only): the controller's `FW_READY` / `FORCE_POWER`,
   D-state and the Thunderbolt root ports' links at the Deep Idle sleep action
-  and the wake. `TBT`, `TBT last sleep`.
-- `-s0ixtbtpm` (experimental): Linux's `icl_nhi_suspend` sequence at the
-  Deep Idle sleep action when nothing is connected (LC mailbox
-  PREPARE_FOR_RESET, then FORCE_POWER off), undone first at the wake action.
-  Nothing changes if the mailbox doesn't confirm or a dock is connected.
-  When FORCE_POWER is already off but a Type-C port still reports HPD from
-  Thunderbolt with nothing connected (IOM status: the dock's DP tunnel, left
-  when the firmware stopped; 840 G8 after a dock session, PC8 until reboot):
-  the firmware is started (FORCE_POWER, wait for FW_READY up to 1 s, as Linux
-  at every resume), the HPD is given 500 ms to clear, then the same suspend
-  sequence stops it again. `TBT last sleep` shows the IOM values before and
-  after. No ACPI method clears that HPD: the IOM mailbox's DEC_HPD_COUNT is
-  defined in TcssSsdt but never called.
-- `-s0ixtcssrtd3` runs cleanly on the 840 G8 (TG0F / TG0N, dock fine after
-  the wake) but doesn't change the PC8 there.
-- `-s0ixtbtdiag` also reads the IOM (the CPU's Type-C port manager, ACPI
-  `INTC1072` on Tiger Lake, `INTC1079` / `INTC107A` / `INTC10EA` later),
-  read only as Linux `intel_pmc_mux`: each Type-C port's status (connected,
-  USB / DP / TBT / alt-mode activity, HPD) awake at start (`TBT IOM`) and at
-  the sleep action and wake (`TBT last sleep`). Firmware without an IOM
-  device (HP EliteBook 840 G8) describes it in Intel's `TcssSsdt` instead:
-  the IOM base then comes from its `IOMA` + `PIDS` methods, and the diag
-  also reads `TD3C` / `TACK` / `DPOF` (IOM +0x40, the TCSS D3cold request
-  that the SSDT's `D3C._OFF` sets) at sleep and wake, and `D3C._STA` awake.
-  macOS has no ACPI power resource handling, so nothing calls `D3C._OFF`
-  after a dock session: the suspect for the PC8.
-- `-s0ixtcssrtd3` (experimental): the firmware's own Thunderbolt group
-  power resources (TcssSsdt `TBT0` / `TBT1`: DMA RTD3, Type-C root port
-  links to L2/L3) `_OFF` at the Deep Idle sleep action when nothing is
-  connected, `_ON` first at the wake action. What Windows / Linux do for an
-  idle port through `_PR0` / `_PR3`; macOS never calls power resources.
-  Done by name (`TG0F` / `TG1F`, `TG0N` / `TG1N`, `TDMn.STAT` / `SD3C`):
-  macOS rejects dotted paths such as `TBT0._STA` (`kIOReturnBadArgument`).
-  `TCSS RTD3`, `TCSS RTD3 last sleep`.
+  and the wake (`TBT`, `TBT last sleep`). Also the IOM (the CPU's Type-C port
+  manager): from its ACPI device (`INTC1072` Tiger Lake, `INTC1079` /
+  `INTC107A` / `INTC10EA` later) or, without one (840 G8), from Intel's
+  `TcssSsdt` methods `IOMA` + `PIDS`. Per Type-C port: connected, activity
+  (USB / DP / TBT / alt mode) and HPD, as Linux `intel_pmc_mux`, plus
+  `TD3C` / `TACK` / `DPOF` (IOM +0x40). `TBT IOM`.
+- `-s0ixtcssrtd3` (experimental): the firmware's Thunderbolt group power
+  resources (TcssSsdt `TBT0` / `TBT1`: DMA RTD3, Type-C root port links to
+  L2/L3) off at the Deep Idle sleep action when nothing is connected, on
+  first at the wake action. That's what Windows / Linux do for an idle port
+  through `_PR0` / `_PR3`; macOS never calls power resources. Done by name
+  (`TG0F` / `TG1F`, `TG0N` / `TG1N`, `TDMn.STAT` / `SD3C`), since macOS
+  rejects dotted paths such as `TBT0._STA` (`kIOReturnBadArgument`). Runs
+  cleanly on the 840 G8 (dock fine after the wake) but doesn't change the
+  PC8 there. `TCSS RTD3`, `TCSS RTD3 last sleep`.
 - `-s0ixd3` never puts a Thunderbolt controller into D3hot any more: without
   the handshake it froze the wake with a dock (840 G8) and caused XDCI wakes
   (L13 Yoga, #9).
+- `s0ix-suggest`: PC10 low and a stale `HPD-TBT` in `TBT last sleep` with
+  nothing connected → suggests `-s0ixtbtpm`.
 - Help / Details / s0ix-status show the new properties.
 - The Thunderbolt controller is looked for from the setup timer, not at
-  start: at start no PCI function is registered yet, so the first 0.12.0
-  build found nothing and published no `TBT` at all.
+  start: at start no PCI function is registered yet.
 
 ## 0.11.9 (2026-12-25)
 

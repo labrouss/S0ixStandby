@@ -14,7 +14,14 @@
 // -s0ixtbtpm    the Linux sequence at the Deep Idle sleep action, only when no
 //               Thunderbolt root port has a link (nothing connected); undone
 //               first thing at the wake action. Does nothing for that sleep if
-//               the firmware doesn't confirm.
+//               the firmware doesn't confirm. After a dock session the
+//               firmware stops by itself (FW_READY 0, FORCE_POWER 0), but not
+//               cleanly: the package stays at PC8 until a reboot (EliteBook
+//               840 G8). The sign of it is a Type-C port that still reports
+//               HPD from Thunderbolt in the IOM with nothing connected. Then
+//               the firmware is started (FORCE_POWER, wait for FW_READY, as
+//               Linux at every resume) and stopped with the same sequence:
+//               PC10 again (840 G8, either port). The HPD itself stays.
 // -s0ixtcssrtd3 experimental: the firmware's own Type-C Thunderbolt group
 //               power resources (Intel TcssSsdt: TBT0 = DMA0 + root ports
 //               0/1, TBT1 = DMA1 + root ports 2/3) _OFF at the Deep Idle
@@ -394,8 +401,9 @@ void S0ixStandby::tbtSleep()
 			c22 |= (0x22u << 24) | kForcePower;
 			d->configWrite32(kVsCap22, c22);
 			bool ready = false;
+			int readyMs = 0;
 			for (int t = 0; t < 1000 && !ready; t++) {
-				if (d->configRead32(kVsCap9) & kFwReady) ready = true;
+				if (d->configRead32(kVsCap9) & kFwReady) { ready = true; readyMs = t; }
 				else IODelay(1000);
 			}
 			bool cleared = false;
@@ -407,9 +415,11 @@ void S0ixStandby::tbtSleep()
 			iomRead(v);
 			for (uint32_t p = 0; p < kMaxTbt; p++) tbtIomAfter[p] = v[p];
 			tbtKicked = true;
-			tbtNote[i] = !ready ? "stale HPD: firmware started, no FW_READY in 1 s"
-			           : cleared ? "stale HPD: firmware started, HPD cleared"
-			                     : "stale HPD: firmware started, HPD still set after 500 ms";
+			static char kickNote[kMaxTbt][96];
+			if (!ready) snprintf(kickNote[i], sizeof(kickNote[i]), "firmware restart: no FW_READY in 1 s, FORCE_POWER off again");
+			else snprintf(kickNote[i], sizeof(kickNote[i]), "firmware restart: FW_READY after %d ms, stale HPD %s, then PREPARE_FOR_RESET",
+			              readyMs, cleared ? "cleared" : "still set (expected)");
+			tbtNote[i] = kickNote[i];
 			kicked = true;
 			if (!ready) {   // firmware didn't come up: just take FORCE_POWER back off
 				d->configWrite32(kVsCap22, c22 & ~kForcePower);
@@ -425,12 +435,12 @@ void S0ixStandby::tbtSleep()
 		}
 		d->configWrite32(kVsCap19, 0);
 		if (!done) {
-			tbtNote[i] = kicked ? "stale HPD: firmware started, but PREPARE_FOR_RESET not confirmed: left powered"
+			tbtNote[i] = kicked ? "firmware restart: PREPARE_FOR_RESET not confirmed: left powered"
 			                    : "mailbox PREPARE_FOR_RESET not confirmed in 500 ms: left powered";
 			continue;
 		}
 		d->configWrite32(kVsCap22, c22 & ~kForcePower);
-		if (kicked) continue;   // it was off before: stays off at wake
+		if (kicked) continue;   // it was off before: stays off at wake (note set above)
 		tbtReleased[i] = true;
 		tbtNote[i] = "mailbox done, FORCE_POWER cleared";
 	}

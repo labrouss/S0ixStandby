@@ -174,6 +174,12 @@ if [ "$SHORT" -eq 0 ] && [ -n "$PC10" ] && [ "$PC10" -lt 90 ]; then
 		say "PC10 only ${PC10} %: ${2} (LTR index ${1}) still asks for ${3} at the halt." \
 		    "If the device behind it is idle in sleep (a card reader whose driver keeps its LTR, for example)," \
 		    "s0ixltrignore=$(printf '0x%x' $(( 1 << $1 ))) has the PMC ignore it for the halt only (experimental, BOOT-ARGS)."
+	elif printf '%s' "$(prop "TBT last sleep")" | grep -q '^sleep: nothing connected.*HPD-TBT' && ! arg -s0ixtbtpm; then
+		# 840 G8: after a dock session the Thunderbolt firmware stops by itself
+		# but not cleanly; PC8 until reboot. The IOM keeps the dock's HPD as
+		# the sign of it. -s0ixtbtpm restarts and stops it: PC10 again.
+		say "PC10 only ${PC10} % and a Type-C port still reports HPD from Thunderbolt with nothing connected (TBT last sleep):" \
+		    "the Thunderbolt firmware was used (a dock) and didn't shut down cleanly. Add -s0ixtbtpm (experimental, BOOT-ARGS)."
 	elif arg -s0ixpcidump; then
 		say "PC10 only ${PC10} % with -s0ixpcidump set: that flag can itself keep the package shallow (E16: PC3 with it, PC10 99 % without, #14)." \
 		    "Compare a sleep without it first; if PC10 recovers, narrow it down with -s0ixpcidump s0ixpcidumpmask=1, =2, =4 (BOOT-ARGS)."
