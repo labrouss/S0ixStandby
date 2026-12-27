@@ -466,6 +466,8 @@ private:
 	uint32_t tbtNhiCount {0}, tbtRpCount {0};
 	bool tbtDiag {false}, tbtPm {false}, tbtSearched {false};
 	bool tbtReleased[kMaxTbt] {};
+	bool tbtKicked {false};
+	uint32_t tbtIomBefore[kMaxTbt] {}, tbtIomAfter[kMaxTbt] {};
 	const char *tbtNote[kMaxTbt] {};
 	TbtSnap tbtAtSleep {}, tbtAfterSleep {}, tbtAtWake {}, tbtAfterWake {};
 	IOMemoryMap *iomMap {nullptr};      // IOM (Type-C port manager) MMIO, read only

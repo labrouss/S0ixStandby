@@ -78,6 +78,18 @@ static inline void snAdd(size_t &n, size_t cap, int r)
 
 static uint32_t iomCtlRead(IOMemoryMap *m);
 
+// A Type-C port that isn't connected but still has HPD state from Thunderbolt
+// (IOM bit 14 HPD source TBT, or bits 13:12 HPD status), as left by the
+// dock's DP tunnel once the controller firmware has stopped (840 G8).
+static bool iomHpdStale(const uint32_t v[4])
+{
+	for (int p = 0; p < 4; p++) {
+		if (v[p] == 0xFFFFFFFF || ((v[p] >> 31) & 1)) continue;
+		if (((v[p] >> 14) & 1) || ((v[p] >> 12) & 3)) return true;
+	}
+	return false;
+}
+
 bool s0ixIsTbtNhi(uint16_t did)
 {
 	switch (did) {
@@ -158,7 +170,7 @@ void S0ixStandby::tbtFind()
 	}
 	setProperty("TBT", b);
 	LOG("TBT %s", b);
-	if (tbtDiag) iomFind();
+	if (tbtDiag || tbtPm) iomFind();
 	if (tcssRtd3) tcssFind();
 }
 
@@ -356,7 +368,8 @@ static void iomDecode(uint32_t v, char *o, size_t cap)
 void S0ixStandby::tbtSleep()
 {
 	tbtAtSleep.valid = tbtAfterSleep.valid = tbtAtWake.valid = tbtAfterWake.valid = false;
-	for (uint32_t i = 0; i < kMaxTbt; i++) { tbtReleased[i] = false; tbtNote[i] = nullptr; }
+	for (uint32_t i = 0; i < kMaxTbt; i++) { tbtReleased[i] = false; tbtNote[i] = nullptr; tbtIomBefore[i] = tbtIomAfter[i] = 0xFFFFFFFF; }
+	tbtKicked = false;
 	tcssValid = false;
 	if (lastSleepType != kSleepTypeDeepIdle) return;
 	if (tcssRtd3) tcssSleep();
@@ -368,7 +381,41 @@ void S0ixStandby::tbtSleep()
 		uint32_t c22 = d->configRead32(kVsCap22);
 		if (tbtAtSleep.connected) { tbtNote[i] = "device connected: left alone"; continue; }
 		if (c22 == 0xFFFFFFFF) { tbtNote[i] = "config unreadable"; continue; }
-		if (!(c22 & kForcePower)) { tbtNote[i] = "FORCE_POWER already off"; continue; }
+		bool kicked = false;
+		if (!(c22 & kForcePower)) {
+			uint32_t v[kMaxTbt];
+			iomRead(v);
+			if (!iomOff || !iomHpdStale(v)) { tbtNote[i] = "FORCE_POWER already off"; continue; }
+			// Stale HPD from the dock's tunnel: start the firmware so its
+			// connection manager sees nothing connected and drops it (Linux
+			// does this at every resume: FORCE_POWER, wait for FW_READY).
+			for (uint32_t p = 0; p < kMaxTbt; p++) tbtIomBefore[p] = v[p];
+			c22 &= ~(0xFFu << 24);
+			c22 |= (0x22u << 24) | kForcePower;
+			d->configWrite32(kVsCap22, c22);
+			bool ready = false;
+			for (int t = 0; t < 1000 && !ready; t++) {
+				if (d->configRead32(kVsCap9) & kFwReady) ready = true;
+				else IODelay(1000);
+			}
+			bool cleared = false;
+			for (int t = 0; t < 500 && ready && !cleared; t++) {
+				iomRead(v);
+				if (!iomHpdStale(v)) cleared = true;
+				else IODelay(1000);
+			}
+			iomRead(v);
+			for (uint32_t p = 0; p < kMaxTbt; p++) tbtIomAfter[p] = v[p];
+			tbtKicked = true;
+			tbtNote[i] = !ready ? "stale HPD: firmware started, no FW_READY in 1 s"
+			           : cleared ? "stale HPD: firmware started, HPD cleared"
+			                     : "stale HPD: firmware started, HPD still set after 500 ms";
+			kicked = true;
+			if (!ready) {   // firmware didn't come up: just take FORCE_POWER back off
+				d->configWrite32(kVsCap22, c22 & ~kForcePower);
+				continue;
+			}
+		}
 		// LC mailbox: PREPARE_FOR_RESET, wait for DONE (500 ms), clear VALID
 		d->configWrite32(kVsCap19, ((kLcPrepareForReset << 1) & 0xFE) | kMbxValid);
 		bool done = false;
@@ -377,8 +424,13 @@ void S0ixStandby::tbtSleep()
 			else IODelay(1000);
 		}
 		d->configWrite32(kVsCap19, 0);
-		if (!done) { tbtNote[i] = "mailbox PREPARE_FOR_RESET not confirmed in 500 ms: left powered"; continue; }
+		if (!done) {
+			tbtNote[i] = kicked ? "stale HPD: firmware started, but PREPARE_FOR_RESET not confirmed: left powered"
+			                    : "mailbox PREPARE_FOR_RESET not confirmed in 500 ms: left powered";
+			continue;
+		}
 		d->configWrite32(kVsCap22, c22 & ~kForcePower);
+		if (kicked) continue;   // it was off before: stays off at wake
 		tbtReleased[i] = true;
 		tbtNote[i] = "mailbox done, FORCE_POWER cleared";
 	}
@@ -455,6 +507,9 @@ void S0ixStandby::tbtPublish()
 			if (tbtNote[i])
 				snAdd(n, sizeof(buf), snprintf(buf + n, sizeof(buf) - n, "; NHI %02x.%x: %s", tbtNhi[i].slot >> 3,
 				      tbtNhi[i].slot & 7, tbtNote[i]));
+	if (tbtKicked)
+		snAdd(n, sizeof(buf), snprintf(buf + n, sizeof(buf) - n, "; IOM before 0x%08x 0x%08x, after 0x%08x 0x%08x",
+		      tbtIomBefore[0], tbtIomBefore[1], tbtIomAfter[0], tbtIomAfter[1]));
 	setProperty("TBT last sleep", buf);
 	iomPublishAwake("awake after the last wake");
 	LOG("TBT last sleep: %s", buf);

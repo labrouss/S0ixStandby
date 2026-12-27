@@ -20,8 +20,16 @@ the IOM port status below is the next look at the CPU's Type-C side.
   Deep Idle sleep action when nothing is connected (LC mailbox
   PREPARE_FOR_RESET, then FORCE_POWER off), undone first at the wake action.
   Nothing changes if the mailbox doesn't confirm or a dock is connected.
-  Not the fix on the 840 G8: there FORCE_POWER is already off after
-  unplugging.
+  When FORCE_POWER is already off but a Type-C port still reports HPD from
+  Thunderbolt with nothing connected (IOM status: the dock's DP tunnel, left
+  when the firmware stopped; 840 G8 after a dock session, PC8 until reboot):
+  the firmware is started (FORCE_POWER, wait for FW_READY up to 1 s, as Linux
+  at every resume), the HPD is given 500 ms to clear, then the same suspend
+  sequence stops it again. `TBT last sleep` shows the IOM values before and
+  after. No ACPI method clears that HPD: the IOM mailbox's DEC_HPD_COUNT is
+  defined in TcssSsdt but never called.
+- `-s0ixtcssrtd3` runs cleanly on the 840 G8 (TG0F / TG0N, dock fine after
+  the wake) but doesn't change the PC8 there.
 - `-s0ixtbtdiag` also reads the IOM (the CPU's Type-C port manager, ACPI
   `INTC1072` on Tiger Lake, `INTC1079` / `INTC107A` / `INTC10EA` later),
   read only as Linux `intel_pmc_mux`: each Type-C port's status (connected,
