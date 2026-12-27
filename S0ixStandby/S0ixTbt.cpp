@@ -469,46 +469,43 @@ void S0ixStandby::releaseTbt()
 	OSSafeReleaseNULL(iomMap);
 	OSSafeReleaseNULL(tcssDev);
 	OSSafeReleaseNULL(tcssPrDev);
+	for (uint32_t g = 0; g < kTcssGroups; g++) OSSafeReleaseNULL(tcssDma[g]);
 }
 
 // ---------------------------------------------------------------------------
 // -s0ixtcssrtd3
 // ---------------------------------------------------------------------------
-static const char *const kTcssOff[2] = {"TBT0._OFF", "TBT1._OFF"};
-static const char *const kTcssOn[2]  = {"TBT0._ON_", "TBT1._ON_"};
-static const char *const kTcssSta[2] = {"TBT0._STA", "TBT1._STA"};
+// macOS evaluates only a plain name on the device that owns it (a dotted
+// path such as TBT0._STA gives kIOReturnBadArgument). So what the power
+// resources do is done the same way by name: TBTn._OFF = if ITIM (TBT IMR
+// valid) and TDMn.SD3C == 0: TGnF on the PCI root; TBTn._ON = if ITIM: TGnN;
+// TBTn._STA = TDMn.STAT (TcssSsdt).
+static const char *const kTcssOffM[2] = {"TG0F", "TG1F"};
+static const char *const kTcssOnM[2]  = {"TG0N", "TG1N"};
+static const char *const kTcssDma[2]  = {"TDM0", "TDM1"};
 
-// _STA of TBTn returns TDMn.STAT (TcssSsdt); if _STA can't be evaluated,
-// that object is read directly. Last IOReturn kept for the report.
-static const char *const kTcssStat[2] = {"TDM0.STAT", "TDM1.STAT"};
-static IOReturn gTcssStaRet = kIOReturnSuccess;
-static bool gTcssStaFallback = false;
-
-static int8_t tcssStaOne(IOACPIPlatformDevice *d, const char *m, IOReturn *ret)
+static int8_t tcssNum(IOACPIPlatformDevice *d, const char *m, IOReturn *ret = nullptr)
 {
+	if (!d) { if (ret) *ret = kIOReturnNotFound; return -1; }
 	OSObject *o = nullptr;
 	IOReturn r = d->evaluateObject(m, &o);
 	if (ret) *ret = r;
-	int8_t v = -1;
+	int v = -1;
 	if (r == kIOReturnSuccess)
-		if (OSNumber *n = OSDynamicCast(OSNumber, o)) v = (int8_t)(n->unsigned32BitValue() & 1);
+		if (OSNumber *n = OSDynamicCast(OSNumber, o)) v = (int)(n->unsigned32BitValue() & 0x7F);
 	OSSafeReleaseNULL(o);
-	return v;
+	return (int8_t)v;
 }
 
-static int8_t tcssSta(IOACPIPlatformDevice *d, uint32_t g)
+// ITIM lives in the root scope: tried as an absolute name. -1 = unreadable.
+static int8_t tcssItim(IOACPIPlatformDevice *root)
 {
-	IOReturn r;
-	int8_t v = tcssStaOne(d, kTcssSta[g], &r);
-	gTcssStaRet = r;
-	if (v < 0) {
-		v = tcssStaOne(d, kTcssStat[g], nullptr);
-		if (v >= 0) gTcssStaFallback = true;
-	}
+	int8_t v = tcssNum(root, "\\ITIM");
+	if (v < 0) v = tcssNum(root, "ITIM");
 	return v;
 }
 
-// Setup timer: the ACPI device that holds TBT0 / TBT1 (the PCI root in TcssSsdt)
+// Setup timer: the PCI root with TG0F / TG0N (TcssSsdt) and its DMA devices
 void S0ixStandby::tcssFind()
 {
 	const IORegistryPlane *plane = IORegistryEntry::getPlane("IOACPIPlane");
@@ -517,18 +514,17 @@ void S0ixStandby::tcssFind()
 		IORegistryEntry *e = it->getNextObject();
 		if (!e) break;
 		IOACPIPlatformDevice *d = OSDynamicCast(IOACPIPlatformDevice, e);
-		if (!d) continue;
-		bool any = false;
-		for (uint32_t g = 0; g < kTcssGroups; g++)
-			if (d->validateObject(kTcssOff[g]) == kIOReturnSuccess && d->validateObject(kTcssOn[g]) == kIOReturnSuccess &&
-			    d->validateObject(kTcssSta[g]) == kIOReturnSuccess) any = true;
-		if (any) { d->retain(); tcssPrDev = d; }
+		if (d && ((d->validateObject(kTcssOffM[0]) == kIOReturnSuccess && d->validateObject(kTcssOnM[0]) == kIOReturnSuccess) ||
+		          (d->validateObject(kTcssOffM[1]) == kIOReturnSuccess && d->validateObject(kTcssOnM[1]) == kIOReturnSuccess))) {
+			d->retain();
+			tcssPrDev = d;
+		}
 	}
 	if (it) it->release();
-	char b[200];
+	char b[240];
 	if (!tcssPrDev) {
 		tcssRtd3 = false;
-		setProperty("TCSS RTD3", "-s0ixtcssrtd3 on, but no TBT0 / TBT1 power resource (_ON / _OFF / _STA) in ACPI: off");
+		setProperty("TCSS RTD3", "-s0ixtcssrtd3 on, but no TG0F / TG0N (TcssSsdt Thunderbolt group methods) in ACPI: off");
 		return;
 	}
 	if (!tbtRpCount) {
@@ -536,20 +532,34 @@ void S0ixStandby::tcssFind()
 		setProperty("TCSS RTD3", "-s0ixtcssrtd3 on, but no Thunderbolt root port (00:07.x) to tell whether something is connected: off");
 		return;
 	}
+	// DMA devices: children of the PCI root in the ACPI plane, by name
+	OSIterator *ci = tcssPrDev->getChildIterator(plane);
+	while (ci) {
+		IORegistryEntry *e = OSDynamicCast(IORegistryEntry, ci->getNextObject());
+		if (!e) break;
+		IOACPIPlatformDevice *d = OSDynamicCast(IOACPIPlatformDevice, e);
+		if (!d) continue;
+		for (uint32_t g = 0; g < kTcssGroups; g++)
+			if (!tcssDma[g] && d->getName() && !strncmp(d->getName(), kTcssDma[g], 4)) { d->retain(); tcssDma[g] = d; }
+	}
+	OSSafeReleaseNULL(ci);
+	int8_t itim = tcssItim(tcssPrDev);
 	size_t n = 0;
-	snAdd(n, sizeof(b), snprintf(b + n, sizeof(b) - n, "on (-s0ixtcssrtd3): %s", tcssPrDev->getName()));
+	snAdd(n, sizeof(b), snprintf(b + n, sizeof(b) - n, "on (-s0ixtcssrtd3): %s, ITIM %d", tcssPrDev->getName(), itim));
 	for (uint32_t g = 0; g < kTcssGroups; g++) {
-		tcssHave[g] = tcssPrDev->validateObject(kTcssOff[g]) == kIOReturnSuccess &&
-		              tcssPrDev->validateObject(kTcssOn[g]) == kIOReturnSuccess &&
-		              tcssPrDev->validateObject(kTcssSta[g]) == kIOReturnSuccess;
-		if (!tcssHave[g]) continue;
-		gTcssStaFallback = false;
-		int8_t st = tcssSta(tcssPrDev, g);
-		if (gTcssStaRet == kIOReturnSuccess)
-			snAdd(n, sizeof(b), snprintf(b + n, sizeof(b) - n, ", TBT%u (_STA %d)", g, st));
-		else
-			snAdd(n, sizeof(b), snprintf(b + n, sizeof(b) - n, ", TBT%u (_STA error 0x%x, %s %d)", g, (unsigned)gTcssStaRet,
-			      gTcssStaFallback ? kTcssStat[g] : "no fallback", st));
+		tcssHave[g] = tcssDma[g] && tcssPrDev->validateObject(kTcssOffM[g]) == kIOReturnSuccess &&
+		              tcssPrDev->validateObject(kTcssOnM[g]) == kIOReturnSuccess;
+		IOReturn r = kIOReturnSuccess;
+		int8_t st = tcssDma[g] ? tcssNum(tcssDma[g], "STAT", &r) : -1;
+		if (st < 0) tcssHave[g] = false;
+		if (!tcssDma[g]) snAdd(n, sizeof(b), snprintf(b + n, sizeof(b) - n, ", group %u: no %s", g, kTcssDma[g]));
+		else if (st < 0) snAdd(n, sizeof(b), snprintf(b + n, sizeof(b) - n, ", group %u: %s.STAT error 0x%x", g, kTcssDma[g], (unsigned)r));
+		else snAdd(n, sizeof(b), snprintf(b + n, sizeof(b) - n, ", group %u: %s.STAT %d SD3C %d", g, kTcssDma[g], st,
+		                                  tcssNum(tcssDma[g], "SD3C")));
+	}
+	if (itim == 0) {
+		tcssRtd3 = false;
+		snAdd(n, sizeof(b), snprintf(b + n, sizeof(b) - n, "; ITIM 0 (TBT image not valid, as _ON/_OFF): off"));
 	}
 	setProperty("TCSS RTD3", b);
 	LOG("TCSS RTD3 %s", b);
@@ -569,27 +579,27 @@ void S0ixStandby::tcssSleep()
 	if (tbtConnected()) { tcssNote = "something connected: left alone"; return; }
 	for (uint32_t g = 0; g < kTcssGroups; g++) {
 		if (!tcssHave[g]) continue;
-		tcssStaBefore[g] = tcssSta(tcssPrDev, g);
-		if (tcssStaBefore[g] != 1) continue;   // already off (or unknown): nothing to undo
+		tcssStaBefore[g] = tcssNum(tcssDma[g], "STAT");
+		if (tcssStaBefore[g] != 1) continue;            // already off (or unknown)
+		if (tcssNum(tcssDma[g], "SD3C") > 0) { tcssStaBefore[g] = 2; continue; }   // firmware asked to skip D3cold
 		OSObject *r = nullptr;
-		tcssRetOff[g] = tcssPrDev->evaluateObject(kTcssOff[g], &r);
+		tcssRetOff[g] = tcssPrDev->evaluateObject(kTcssOffM[g], &r);
 		OSSafeReleaseNULL(r);
-		tcssStaAfterOff[g] = tcssSta(tcssPrDev, g);
-		// _ON at wake only where _OFF ran and the group went off
+		tcssStaAfterOff[g] = tcssNum(tcssDma[g], "STAT");
 		tcssOff[g] = (tcssRetOff[g] == kIOReturnSuccess && tcssStaAfterOff[g] == 0);
 	}
 }
 
-// First at the wake action: back on, as Windows / Linux would at D0.
+// First at the wake action: back on where the sleep action turned it off.
 void S0ixStandby::tcssWake()
 {
 	if (!tcssPrDev || !tcssValid) return;
 	for (uint32_t g = 0; g < kTcssGroups; g++) {
 		if (!tcssOff[g]) continue;
 		OSObject *r = nullptr;
-		tcssRetOn[g] = tcssPrDev->evaluateObject(kTcssOn[g], &r);
+		tcssRetOn[g] = tcssPrDev->evaluateObject(kTcssOnM[g], &r);
 		OSSafeReleaseNULL(r);
-		tcssStaAfterOn[g] = tcssSta(tcssPrDev, g);
+		tcssStaAfterOn[g] = tcssNum(tcssDma[g], "STAT");
 	}
 }
 
@@ -602,11 +612,14 @@ void S0ixStandby::tcssPublish()
 	if (tcssNote) snAdd(n, sizeof(b), snprintf(b + n, sizeof(b) - n, "%s", tcssNote));
 	for (uint32_t g = 0; g < kTcssGroups && !tcssNote; g++) {
 		if (!tcssHave[g]) continue;
-		snAdd(n, sizeof(b), snprintf(b + n, sizeof(b) - n, "%sTBT%u _STA %d", n ? "; " : "", g, tcssStaBefore[g]));
+		snAdd(n, sizeof(b), snprintf(b + n, sizeof(b) - n, "%sgroup %u: %s.STAT %d", n ? "; " : "", g, kTcssDma[g],
+		      tcssStaBefore[g] == 2 ? 1 : tcssStaBefore[g]));
+		if (tcssStaBefore[g] == 2) { snAdd(n, sizeof(b), snprintf(b + n, sizeof(b) - n, " (SD3C set: left alone)")); continue; }
 		if (tcssStaBefore[g] != 1) { snAdd(n, sizeof(b), snprintf(b + n, sizeof(b) - n, " (left alone)")); continue; }
-		snAdd(n, sizeof(b), snprintf(b + n, sizeof(b) - n, ", _OFF 0x%x -> _STA %d", (unsigned)tcssRetOff[g], tcssStaAfterOff[g]));
+		snAdd(n, sizeof(b), snprintf(b + n, sizeof(b) - n, ", %s 0x%x -> STAT %d", kTcssOffM[g], (unsigned)tcssRetOff[g], tcssStaAfterOff[g]));
 		if (tcssOff[g])
-			snAdd(n, sizeof(b), snprintf(b + n, sizeof(b) - n, ", wake _ON 0x%x -> _STA %d", (unsigned)tcssRetOn[g], tcssStaAfterOn[g]));
+			snAdd(n, sizeof(b), snprintf(b + n, sizeof(b) - n, ", wake %s 0x%x -> STAT %d", kTcssOnM[g], (unsigned)tcssRetOn[g],
+			      tcssStaAfterOn[g]));
 	}
 	setProperty("TCSS RTD3 last sleep", b);
 	LOG("TCSS RTD3 last sleep: %s", b);

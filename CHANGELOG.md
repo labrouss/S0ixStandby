@@ -38,6 +38,8 @@ the IOM port status below is the next look at the CPU's Type-C side.
   links to L2/L3) `_OFF` at the Deep Idle sleep action when nothing is
   connected, `_ON` first at the wake action. What Windows / Linux do for an
   idle port through `_PR0` / `_PR3`; macOS never calls power resources.
+  Done by name (`TG0F` / `TG1F`, `TG0N` / `TG1N`, `TDMn.STAT` / `SD3C`):
+  macOS rejects dotted paths such as `TBT0._STA` (`kIOReturnBadArgument`).
   `TCSS RTD3`, `TCSS RTD3 last sleep`.
 - `-s0ixd3` never puts a Thunderbolt controller into D3hot any more: without
   the handshake it froze the wake with a dock (840 G8) and caused XDCI wakes

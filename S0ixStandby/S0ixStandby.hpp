@@ -480,6 +480,7 @@ private:
 	bool tcssRtd3 {false};
 	IOACPIPlatformDevice *tcssPrDev {nullptr};
 	static constexpr uint32_t kTcssGroups = 2;
+	IOACPIPlatformDevice *tcssDma[kTcssGroups] {};
 	bool tcssHave[kTcssGroups] {};
 	bool tcssOff[kTcssGroups] {};
 	int8_t tcssStaBefore[kTcssGroups] {}, tcssStaAfterOff[kTcssGroups] {}, tcssStaAfterOn[kTcssGroups] {};
