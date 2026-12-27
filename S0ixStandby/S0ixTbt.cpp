@@ -478,6 +478,36 @@ static const char *const kTcssOff[2] = {"TBT0._OFF", "TBT1._OFF"};
 static const char *const kTcssOn[2]  = {"TBT0._ON_", "TBT1._ON_"};
 static const char *const kTcssSta[2] = {"TBT0._STA", "TBT1._STA"};
 
+// _STA of TBTn returns TDMn.STAT (TcssSsdt); if _STA can't be evaluated,
+// that object is read directly. Last IOReturn kept for the report.
+static const char *const kTcssStat[2] = {"TDM0.STAT", "TDM1.STAT"};
+static IOReturn gTcssStaRet = kIOReturnSuccess;
+static bool gTcssStaFallback = false;
+
+static int8_t tcssStaOne(IOACPIPlatformDevice *d, const char *m, IOReturn *ret)
+{
+	OSObject *o = nullptr;
+	IOReturn r = d->evaluateObject(m, &o);
+	if (ret) *ret = r;
+	int8_t v = -1;
+	if (r == kIOReturnSuccess)
+		if (OSNumber *n = OSDynamicCast(OSNumber, o)) v = (int8_t)(n->unsigned32BitValue() & 1);
+	OSSafeReleaseNULL(o);
+	return v;
+}
+
+static int8_t tcssSta(IOACPIPlatformDevice *d, uint32_t g)
+{
+	IOReturn r;
+	int8_t v = tcssStaOne(d, kTcssSta[g], &r);
+	gTcssStaRet = r;
+	if (v < 0) {
+		v = tcssStaOne(d, kTcssStat[g], nullptr);
+		if (v >= 0) gTcssStaFallback = true;
+	}
+	return v;
+}
+
 // Setup timer: the ACPI device that holds TBT0 / TBT1 (the PCI root in TcssSsdt)
 void S0ixStandby::tcssFind()
 {
@@ -513,19 +543,16 @@ void S0ixStandby::tcssFind()
 		              tcssPrDev->validateObject(kTcssOn[g]) == kIOReturnSuccess &&
 		              tcssPrDev->validateObject(kTcssSta[g]) == kIOReturnSuccess;
 		if (!tcssHave[g]) continue;
-		UInt32 st = 9;
-		tcssPrDev->evaluateInteger(kTcssSta[g], &st);
-		snAdd(n, sizeof(b), snprintf(b + n, sizeof(b) - n, ", TBT%u (_STA %u)", g, (unsigned)st));
+		gTcssStaFallback = false;
+		int8_t st = tcssSta(tcssPrDev, g);
+		if (gTcssStaRet == kIOReturnSuccess)
+			snAdd(n, sizeof(b), snprintf(b + n, sizeof(b) - n, ", TBT%u (_STA %d)", g, st));
+		else
+			snAdd(n, sizeof(b), snprintf(b + n, sizeof(b) - n, ", TBT%u (_STA error 0x%x, %s %d)", g, (unsigned)gTcssStaRet,
+			      gTcssStaFallback ? kTcssStat[g] : "no fallback", st));
 	}
 	setProperty("TCSS RTD3", b);
 	LOG("TCSS RTD3 %s", b);
-}
-
-static int8_t tcssSta(IOACPIPlatformDevice *d, const char *m)
-{
-	UInt32 v = 0;
-	if (d->evaluateInteger(m, &v) != kIOReturnSuccess) return -1;
-	return (int8_t)(v & 1);
 }
 
 // Deep Idle sleep action, after the drivers have slept.
@@ -542,12 +569,12 @@ void S0ixStandby::tcssSleep()
 	if (tbtConnected()) { tcssNote = "something connected: left alone"; return; }
 	for (uint32_t g = 0; g < kTcssGroups; g++) {
 		if (!tcssHave[g]) continue;
-		tcssStaBefore[g] = tcssSta(tcssPrDev, kTcssSta[g]);
+		tcssStaBefore[g] = tcssSta(tcssPrDev, g);
 		if (tcssStaBefore[g] != 1) continue;   // already off (or unknown): nothing to undo
 		OSObject *r = nullptr;
 		tcssRetOff[g] = tcssPrDev->evaluateObject(kTcssOff[g], &r);
 		OSSafeReleaseNULL(r);
-		tcssStaAfterOff[g] = tcssSta(tcssPrDev, kTcssSta[g]);
+		tcssStaAfterOff[g] = tcssSta(tcssPrDev, g);
 		// _ON at wake only where _OFF ran and the group went off
 		tcssOff[g] = (tcssRetOff[g] == kIOReturnSuccess && tcssStaAfterOff[g] == 0);
 	}
@@ -562,7 +589,7 @@ void S0ixStandby::tcssWake()
 		OSObject *r = nullptr;
 		tcssRetOn[g] = tcssPrDev->evaluateObject(kTcssOn[g], &r);
 		OSSafeReleaseNULL(r);
-		tcssStaAfterOn[g] = tcssSta(tcssPrDev, kTcssSta[g]);
+		tcssStaAfterOn[g] = tcssSta(tcssPrDev, g);
 	}
 }
 
@@ -577,11 +604,9 @@ void S0ixStandby::tcssPublish()
 		if (!tcssHave[g]) continue;
 		snAdd(n, sizeof(b), snprintf(b + n, sizeof(b) - n, "%sTBT%u _STA %d", n ? "; " : "", g, tcssStaBefore[g]));
 		if (tcssStaBefore[g] != 1) { snAdd(n, sizeof(b), snprintf(b + n, sizeof(b) - n, " (left alone)")); continue; }
-		snAdd(n, sizeof(b), snprintf(b + n, sizeof(b) - n, ", _OFF %s -> _STA %d", tcssRetOff[g] == kIOReturnSuccess ? "ok" : "failed",
-		      tcssStaAfterOff[g]));
+		snAdd(n, sizeof(b), snprintf(b + n, sizeof(b) - n, ", _OFF 0x%x -> _STA %d", (unsigned)tcssRetOff[g], tcssStaAfterOff[g]));
 		if (tcssOff[g])
-			snAdd(n, sizeof(b), snprintf(b + n, sizeof(b) - n, ", wake _ON %s -> _STA %d", tcssRetOn[g] == kIOReturnSuccess ? "ok" : "failed",
-			      tcssStaAfterOn[g]));
+			snAdd(n, sizeof(b), snprintf(b + n, sizeof(b) - n, ", wake _ON 0x%x -> _STA %d", (unsigned)tcssRetOn[g], tcssStaAfterOn[g]));
 	}
 	setProperty("TCSS RTD3 last sleep", b);
 	LOG("TCSS RTD3 last sleep: %s", b);
