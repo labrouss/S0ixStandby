@@ -49,8 +49,7 @@
 // DPOF (bit 17), and a power resource D3C whose _OFF (TCOF) puts the TCSS
 // into D3cold and whose _ON (TCON) takes it out. macOS has no ACPI power
 // resource handling, so nobody calls D3C._OFF. Read here: TD3C / TACK / DPOF
-// at the sleep action and the wake, D3C._STA awake (evaluated only from the
-// timer, never in the platform actions).
+// at the sleep action, the wake and awake.
 
 #include "S0ixStandby.hpp"
 #include <IOKit/IOLib.h>
@@ -333,19 +332,14 @@ static void iomCtlDecode(uint32_t v, char *o, size_t cap)
 	snprintf(o, cap, "TCSS D3cold req (TD3C) %u, TACK %u, DPOF %u", (v >> 15) & 1, (v >> 16) & 1, (v >> 17) & 1);
 }
 
-// Awake, from a timer: TD3C etc. and the power resource's own status.
+// Awake, from a timer: TD3C etc. (D3C._STA can't be read: macOS rejects dotted
+// paths, and the power resource isn't a device of its own.)
 void S0ixStandby::iomPublishAwake(const char *when)
 {
 	if (!iomMap) return;
 	char c[80], b[320];
 	iomCtlDecode(iomCtlRead(iomMap), c, sizeof(c));
-	char d3c[24] = "";
-	if (tcssDev) {
-		UInt32 st = 0;
-		if (tcssDev->evaluateInteger("D3C_._STA", &st) == kIOReturnSuccess) snprintf(d3c, sizeof(d3c), ", D3C._STA %u", (unsigned)st);
-		else snprintf(d3c, sizeof(d3c), ", no D3C._STA");
-	}
-	snprintf(b, sizeof(b), "%s at 0x%llx; %s: %s%s", iomHow, (unsigned long long)iomBase, when, c, d3c);
+	snprintf(b, sizeof(b), "%s at 0x%llx; %s: %s", iomHow, (unsigned long long)iomBase, when, c);
 	setProperty("TBT IOM", b);
 	LOG("TBT IOM %s", b);
 }
