@@ -31,7 +31,8 @@ enum DetailSections {
             "ISH PCI PM", "ISH PCI power state", "SOL PCI PM", "SOL PCI power state", "LAN PCI PM",
             "LAN PCI power state", "RTS522A PM", "RTS524A PM", "RTS525A PM", "D3 unbound devices", "D3 devices",
             "PCI-PM L1.2 (sleep)", "PCI-PM L1.2 last sleep", "PME status at wake", "TPM CRB",
-            "SATA link PM", "SATA Slumber", "SATA D3", "SATA DevSleep exit"], note: nil),
+            "SATA link PM", "SATA Slumber", "SATA D3", "SATA DevSleep exit",
+            "TBT", "TBT last sleep"], note: nil),
         Block(id: "GPU", keys: [
             "GPU", "GPU state after sleep", "GPU reset", "GPU reset count", "GPU retained count",
             "GPU registers at sleep", "GPU registers at wake", "GPU NVRAM record"], note: nil),

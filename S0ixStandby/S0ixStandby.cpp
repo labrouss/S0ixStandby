@@ -63,6 +63,10 @@
 //                          aggressive DevSleep can follow; ASP restored at wake (#30)
 //              (always, read-only) "PME status at wake": bus-0 functions with PMCSR
 //                          PME_Status set at the wake action (GPE 0x6d sources, #9)
+//              -s0ixtbtdiag  read only: Thunderbolt controller firmware / power bits and
+//                          root port links at sleep and wake ("TBT last sleep")
+//              -s0ixtbtpm   with nothing connected: LC mailbox handshake and FORCE_POWER
+//                          off at the Deep Idle sleep action, back on at wake (Linux)
 //              -s0ixsatadevslp  implies -s0ixsataslumber; then Slumber -> DevSleep by
 //                          software (ICC 8); left (ICC 1) first thing at wake (#30)
 //              -s0ixsatad3  AHCI controller in D3hot last at the sleep action (only with
@@ -650,6 +654,7 @@ bool S0ixStandby::start(IOService *provider)
 	setupTpm();
 	setupPme();
 	setupHaltGpe();
+	setupTbt();
 	setupLidPoll();
 	if (cstateMask || (pmcDump && counterPage) || gatingPtr || pm1EnPort || gpe0StsPort || traceByte ||
 	    (pciDump && ltrPageOk())) {
@@ -681,6 +686,7 @@ void S0ixStandby::stop(IOService *provider)
 		OSSafeReleaseNULL(lidTimer);
 	}
 	OSSafeReleaseNULL(lidDev);
+	releaseTbt();
 	if (publishTimer) {
 		publishTimer->cancelTimeout();
 		if (workLoop) workLoop->removeEventSource(publishTimer);
@@ -1221,6 +1227,20 @@ void S0ixStandby::scanUnbound()
 			continue;
 		if (base == 0x06 || base == 0x03 || base == 0x05)   // bridges, display, memory: never
 			continue;
+		if (dev->getBusNumber() == 0 && (dev->configRead32(kIOPCIConfigVendorID) & 0xFFFFu) == 0x8086u &&
+		    s0ixIsTbtNhi((uint16_t)(dev->configRead32(kIOPCIConfigVendorID) >> 16))) {
+			// Thunderbolt controller: D3hot without the firmware handshake froze
+			// the wake with a dock (840 G8) and caused XDCI wakes (L13, #9).
+			// -s0ixtbtpm handles it.
+			if (names) {
+				char sb[80];
+				snprintf(sb, sizeof(sb), "%02x:%02x.%x %04x skipped (Thunderbolt controller)", dev->getBusNumber(),
+				         dev->getDeviceNumber(), dev->getFunctionNumber(),
+				         (unsigned)(dev->configRead32(kIOPCIConfigVendorID) >> 16));
+				if (OSString *str = OSString::withCString(sb)) { names->setObject(str); str->release(); }
+			}
+			continue;
+		}
 		if (ishPM && dev->getBusNumber() == 0 && dev->getFunctionNumber() == 0 &&
 		    (dev->getDeviceNumber() == 0x12 || dev->getDeviceNumber() == 0x13) &&
 		    (dev->configRead32(kIOPCIConfigVendorID) & 0xFFFFu) == 0x8086u &&
@@ -2762,6 +2782,7 @@ void S0ixStandby::onSleep()
 	if (lastSleepType == kSleepTypeDeepIdle) sataSlumberSleep();
 	if (pciDump && (pciDumpMask & 4)) sataSleep();
 	if (lastSleepType == kSleepTypeDeepIdle) pmeSleep(); else pmeSleepValid = false;
+	tbtSleep();      // Deep Idle only (checked inside)
 	if (lastSleepType == kSleepTypeDeepIdle) sataD3Sleep();   // last: MMIO reads all-ones after this
 	lpmSleepValid = false;
 	// The LPM registers sit in the same PMC page as the SLP_S0 counter only
@@ -2807,6 +2828,7 @@ void S0ixStandby::onWake()
 	trace(kTraceWakeStart);
 	ecFilterWake();
 	pmeWake();         // read-only, before any driver clears PME_Status (#9)
+	tbtWake();         // FORCE_POWER back on where -s0ixtbtpm cleared it
 	sataEarlyWake();   // read-only, before anything touches the SATA port (#30)
 	// First: give RTC wakes back before anything else runs.
 	if (rtcBlocked) {
@@ -2914,6 +2936,7 @@ void S0ixStandby::publishTimerFired(OSObject *owner, IOTimerEventSource *sender)
 		// Registry writes from the wake: here, not in the platform action.
 		self->sataPublishWake();
 		self->pmePublish();
+		self->tbtPublish();
 		self->publish();
 		// The framebuffer restores the display a few seconds after the wake
 		// action: take a second look once it should be done.

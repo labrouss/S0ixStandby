@@ -25,6 +25,7 @@ void s0ixLog(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 // with a digit ("0x4d", "51fc") as a number, not as text (#39), so string
 // boot-args are read from the boot-args NVRAM variable (/options) instead.
 bool s0ixBootArgString(const char *name, char *out, size_t size);
+bool s0ixIsTbtNhi(uint16_t did);   // S0ixTbt.cpp: integrated Thunderbolt controller IDs
 extern const char *s0ixBootArgSource;
 // Intel I219 generation for the e1000e S0ix flow (S0ixPci.cpp): 0 none, 1 CNP..TGP, 2 ADP+.
 uint8_t s0ixI219Gen(uint16_t did);
@@ -449,6 +450,29 @@ private:
 	uint8_t sataWakeHow {0};   // 1 read, 2 read with decoding briefly on, 3 BAR5 reset
 	uint8_t sataPmCap {0};
 	void sataEarlyWake();
+	// -s0ixtbtdiag / -s0ixtbtpm (S0ixTbt.cpp)
+	static constexpr uint32_t kMaxTbt = 4;
+	struct TbtNhi { IOPCIDevice *dev; uint8_t pmCap, slot; uint16_t did; };
+	struct TbtRp { IOPCIDevice *dev; uint8_t pcieCap, slot; uint16_t did; };
+	struct TbtSnap {
+		bool valid, connected;
+		uint32_t cap9[kMaxTbt], cap22[kMaxTbt];
+		uint16_t pmcsr[kMaxTbt], lnksta[kMaxTbt];
+	};
+	TbtNhi tbtNhi[kMaxTbt] {};
+	TbtRp tbtRp[kMaxTbt] {};
+	uint32_t tbtNhiCount {0}, tbtRpCount {0};
+	bool tbtDiag {false}, tbtPm {false};
+	bool tbtReleased[kMaxTbt] {};
+	const char *tbtNote[kMaxTbt] {};
+	TbtSnap tbtAtSleep {}, tbtAfterSleep {}, tbtAtWake {}, tbtAfterWake {};
+	void setupTbt();
+	bool tbtConnected();
+	void tbtSnap(TbtSnap &s);
+	void tbtSleep();
+	void tbtWake();
+	void tbtPublish();
+	void releaseTbt();
 	// s0ixhaltgpe / s0ixlidpoll (S0ixLid.cpp, #39)
 	bool haltGpe {false};
 	uint8_t haltGpeMask[16] {}, haltGpeArmed[16] {};

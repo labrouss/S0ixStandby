@@ -1,6 +1,26 @@
 # Changelog
 
-## 0.11.9 (unreleased)
+## 0.12.0 (unreleased)
+
+Thunderbolt (integrated, Ice Lake and later; no macOS driver for its
+controller). On the EliteBook 840 G8 sleep stays at PC3 with a dock and at
+PC8 after unplugging it, until a reboot; before any dock use it's PC10, with
+the same device power states. The controller's firmware connection manager
+starts with the first dock use and is then kept up by its FORCE_POWER bit.
+
+- `-s0ixtbtdiag` (read only): the controller's `FW_READY` / `FORCE_POWER`,
+  D-state and the Thunderbolt root ports' links at the Deep Idle sleep action
+  and the wake. `TBT`, `TBT last sleep`.
+- `-s0ixtbtpm` (experimental): Linux's `icl_nhi_suspend` sequence at the
+  Deep Idle sleep action when nothing is connected (LC mailbox
+  PREPARE_FOR_RESET, then FORCE_POWER off), undone first at the wake action.
+  Nothing changes if the mailbox doesn't confirm or a dock is connected.
+- `-s0ixd3` never puts a Thunderbolt controller into D3hot any more: without
+  the handshake it froze the wake with a dock (840 G8) and caused XDCI wakes
+  (L13 Yoga, #9).
+- Help / Details / s0ix-status show the new properties.
+
+## 0.11.9 (2026-12-25)
 
 - Ice Lake-LP platform table (`cpu-7e`, from pnxl's PR #40): the Cannon
   Point map plus Ice Lake's ninth byte (Linux `icl_reg_map`), names as

@@ -99,6 +99,7 @@ enum Relevance {
         let why: String
     }
 
+    static let tbtIDs: Set<UInt32> = [0x8A17, 0x8A0D, 0x9A1B, 0x9A1D, 0x9A1F, 0x9A21, 0x463E, 0x466D, 0xA73E, 0xA76D, 0x7EB2, 0x7EC2, 0x7EC3]
     static let ishIDs: Set<UInt32> = [0x9DFC, 0xA37C, 0x02FC, 0x06FC, 0x34FC, 0xA0FC, 0x43FC, 0x51FC, 0x54FC, 0x7AF8, 0x7A78]
 
     static func verdict(_ name: String, pci: [PCIFunction], props: [String: Any]) -> Verdict? {
@@ -137,6 +138,10 @@ enum Relevance {
         case "-s0ixgpureset", "-s0ixnogpureset", "-s0ixgpuprobe":
             if let g = prop("GPU"), g.contains("not supported") { return Verdict(relevant: false, why: "no Gen11/Gen12 Intel iGPU") }
             return nil
+        case "-s0ixtbtdiag", "-s0ixtbtpm":
+            return intel.contains(where: { tbtIDs.contains($0.device) })
+                ? Verdict(relevant: true, why: "an integrated Intel Thunderbolt controller is present")
+                : Verdict(relevant: false, why: "no integrated Intel Thunderbolt controller")
         case "-s0ixecwake", "-s0ixecfilter":
             guard let ec = prop("EC GPE at last halt") else { return nil }
             if ec.contains("disabled by macOS") {
@@ -192,6 +197,7 @@ enum Relevance {
         case "-s0ixacnortc": return ["AC RTC wake block"]
         case "-s0ixrefclk": return ["Display refclk workaround"]
         case "-s0ixpcidump": return ["PME status at wake"]
+        case "-s0ixtbtdiag", "-s0ixtbtpm": return ["TBT", "TBT last sleep"]
         case "s0ixhaltgpe": return ["Halt GPEs", "Halt GPEs last sleep", "Lid device"]
         case "s0ixlidpoll": return ["Lid poll", "Lid device"]
         default: return []
