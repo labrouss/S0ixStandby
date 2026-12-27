@@ -2742,6 +2742,7 @@ void S0ixStandby::battTimerFired(OSObject *owner, IOTimerEventSource *sender)
 		if (self->lpssPM) self->setupLpssPM();
 		if (self->pciDump || self->l12Enabled) self->setupPciDump();
 		if ((self->sataSlumber || self->sataD3) && !self->pciDump && !self->l12Enabled) self->setupSata();
+		if ((self->tbtDiag || self->tbtPm) && !self->tbtSearched) self->tbtFind();
 		self->publishLog();
 		sender->setTimeoutMS(60000);
 	}

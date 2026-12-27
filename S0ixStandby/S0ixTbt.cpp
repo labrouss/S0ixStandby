@@ -70,10 +70,20 @@ void S0ixStandby::setupTbt()
 	tbtDiag = tbtBootArg("-s0ixtbtdiag");
 	tbtPm = tbtBootArg("-s0ixtbtpm");
 	if (!tbtDiag && !tbtPm) return;
+	// At start the PCI functions aren't registered yet (getMatchingServices
+	// finds none): the search runs from the setup timer (tbtFind).
+	setProperty("TBT", tbtPm ? "on (-s0ixtbtpm): looking for the Thunderbolt controller"
+	                         : "read only (-s0ixtbtdiag): looking for the Thunderbolt controller");
+}
+
+void S0ixStandby::tbtFind()
+{
+	if (tbtSearched) return;
 	OSDictionary *match = serviceMatching("IOPCIDevice");
 	OSIterator *it = match ? getMatchingServices(match) : nullptr;
 	OSSafeReleaseNULL(match);
-	if (!it) return;
+	if (!it) return;   // nothing registered yet: the next timer tick tries again
+	tbtSearched = true;
 	while (OSObject *o = it->getNextObject()) {
 		IOPCIDevice *dev = OSDynamicCast(IOPCIDevice, o);
 		if (!dev || dev->getBusNumber() != 0) continue;

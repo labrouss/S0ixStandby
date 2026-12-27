@@ -19,6 +19,9 @@ starts with the first dock use and is then kept up by its FORCE_POWER bit.
   the handshake it froze the wake with a dock (840 G8) and caused XDCI wakes
   (L13 Yoga, #9).
 - Help / Details / s0ix-status show the new properties.
+- The Thunderbolt controller is looked for from the setup timer, not at
+  start: at start no PCI function is registered yet, so the first 0.12.0
+  build found nothing and published no `TBT` at all.
 
 ## 0.11.9 (2026-12-25)
 

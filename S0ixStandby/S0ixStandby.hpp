@@ -462,11 +462,12 @@ private:
 	TbtNhi tbtNhi[kMaxTbt] {};
 	TbtRp tbtRp[kMaxTbt] {};
 	uint32_t tbtNhiCount {0}, tbtRpCount {0};
-	bool tbtDiag {false}, tbtPm {false};
+	bool tbtDiag {false}, tbtPm {false}, tbtSearched {false};
 	bool tbtReleased[kMaxTbt] {};
 	const char *tbtNote[kMaxTbt] {};
 	TbtSnap tbtAtSleep {}, tbtAfterSleep {}, tbtAtWake {}, tbtAfterWake {};
 	void setupTbt();
+	void tbtFind();
 	bool tbtConnected();
 	void tbtSnap(TbtSnap &s);
 	void tbtSleep();
