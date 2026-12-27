@@ -1,13 +1,13 @@
 // S0ixTbt.cpp — integrated Thunderbolt (Ice Lake and later) around Deep Idle.
 //
 // The integrated Thunderbolt controller (NHI) has no macOS driver on these
-// machines. Its firmware connection manager starts when a dock is first used
-// and then keeps running, held up by the controller's FORCE_POWER bit: the
-// package then stays at PC3 docked and PC8 after unplugging, until a reboot
-// (EliteBook 840 G8, Tiger Lake). Linux, before s2idle with nothing connected
-// (drivers/thunderbolt/nhi_ops.c, icl_nhi_suspend): LC mailbox
-// PREPARE_FOR_RESET, wait for DONE, clear FORCE_POWER; at resume FORCE_POWER
-// again and wait for FW_READY.
+// machines. On the EliteBook 840 G8 the package stays at PC3 with a dock and
+// at PC8 after unplugging it, until a reboot. The first guess was the
+// controller's firmware connection manager, kept up by its FORCE_POWER bit
+// (Linux, before s2idle with nothing connected, drivers/thunderbolt/
+// nhi_ops.c icl_nhi_suspend: LC mailbox PREPARE_FOR_RESET, wait for DONE,
+// clear FORCE_POWER; at resume FORCE_POWER again and wait for FW_READY).
+// -s0ixtbtdiag showed the firmware already off after unplugging there.
 //
 // -s0ixtbtdiag  read only: the controller's vendor registers, D-state and the
 //               Thunderbolt root ports' links at the sleep action and the wake.
@@ -19,10 +19,19 @@
 // Controllers by Intel device ID (Linux icl_nhi_ops), root ports as the PCIe
 // bridges at 00:07.x (the TCSS root ports from Ice Lake on). Everything here
 // is config space on bus 0: no PCIe link is woken by it.
+//
+// 0.12.0, with -s0ixtbtdiag: also the IOM (the CPU's Type-C port manager)
+// port status, read only, as Linux drivers/usb/typec/mux/intel_pmc_mux.c:
+// the IOM ACPI device's first memory resource, one 32-bit register per
+// Type-C port (at most 4) at a per-platform offset. Bit 31 connected, bits
+// 9:6 activity (USB / DP / TBT / alt mode), bits 13:12 HPD, bit 14 HPD from
+// TBT, bit 10 UFP. Shows whether a port still reports an activity after the
+// dock is unplugged (EliteBook 840 G8: PC8 after a dock session until reboot).
 
 #include "S0ixStandby.hpp"
 #include <IOKit/IOLib.h>
 #include <IOKit/pci/IOPCIDevice.h>
+#include <IOKit/acpi/IOACPIPlatformDevice.h>
 #include <pexpert/pexpert.h>
 
 #define LOG(fmt, ...)  s0ixLog(fmt, ##__VA_ARGS__)
@@ -128,6 +137,7 @@ void S0ixStandby::tbtFind()
 	}
 	setProperty("TBT", b);
 	LOG("TBT %s", b);
+	if (tbtDiag) iomFind();
 }
 
 // A Thunderbolt root port with something behind it: link up (DLLLA) or a
@@ -156,6 +166,97 @@ void S0ixStandby::tbtSnap(TbtSnap &s)
 	}
 	for (uint32_t i = 0; i < tbtRpCount && i < kMaxTbt; i++)
 		s.lnksta[i] = tbtRp[i].dev->configRead16(tbtRp[i].pcieCap + 0x12);
+	iomRead(s.iom);
+}
+
+// ---------------------------------------------------------------------------
+// IOM port status (read only)
+// ---------------------------------------------------------------------------
+// Linux iom_acpi_ids: HID, offset of the port status registers, register size
+struct IomId { const char *hid; uint32_t off, stride; };
+static const IomId kIomIds[] = {
+	{"INTC1072", 0x560, 4},   // Tiger Lake
+	{"INTC1079", 0x160, 4},   // Alder Lake
+	{"INTC107A", 0x160, 4},   // Meteor Lake
+	{"INTC10EA", 0x150, 8},   // Lunar Lake (64-bit: the low 32 bits are read)
+};
+
+void S0ixStandby::iomFind()
+{
+	if (iomSearched) return;
+	iomSearched = true;
+	const IORegistryPlane *plane = IORegistryEntry::getPlane("IOACPIPlane");
+	IORegistryIterator *it = plane ? IORegistryIterator::iterateOver(plane, kIORegistryIterateRecursively) : nullptr;
+	IOACPIPlatformDevice *dev = nullptr;
+	const IomId *id = nullptr;
+	while (it && !dev) {
+		IORegistryEntry *e = it->getNextObject();
+		if (!e) break;
+		IOACPIPlatformDevice *d = OSDynamicCast(IOACPIPlatformDevice, e);
+		if (!d) continue;
+		for (const IomId &c : kIomIds) {
+			OSString *hid = OSString::withCString(c.hid);
+			bool m = hid && d->compareName(hid, nullptr);
+			OSSafeReleaseNULL(hid);
+			if (m) { dev = d; id = &c; break; }
+		}
+	}
+	if (it) it->release();
+	char b[200];
+	if (!dev) {
+		setProperty("TBT IOM", "no IOM device (INTC1072 / INTC1079 / INTC107A / INTC10EA) in the ACPI plane");
+		return;
+	}
+	IODeviceMemory *mem = dev->getDeviceMemoryWithIndex(0);
+	uint64_t need = (uint64_t)id->off + (uint64_t)id->stride * kMaxTbt;
+	if (!mem || mem->getLength() < need) {
+		snprintf(b, sizeof(b), "%s found, but %s", id->hid, mem ? "its memory resource is too short" : "it has no memory resource");
+		setProperty("TBT IOM", b);
+		return;
+	}
+	iomMap = mem->map(kIOMapInhibitCache);
+	if (!iomMap) {
+		snprintf(b, sizeof(b), "%s found, but its memory resource can't be mapped", id->hid);
+		setProperty("TBT IOM", b);
+		return;
+	}
+	iomOff = id->off;
+	iomStride = id->stride;
+	uint32_t v[kMaxTbt];
+	iomRead(v);
+	snprintf(b, sizeof(b), "%s at 0x%llx, port status +0x%x; awake at start: 0x%08x 0x%08x 0x%08x 0x%08x", id->hid,
+	         (unsigned long long)mem->getPhysicalAddress(), iomOff, v[0], v[1], v[2], v[3]);
+	setProperty("TBT IOM", b);
+	LOG("TBT IOM %s", b);
+}
+
+void S0ixStandby::iomRead(uint32_t out[kMaxTbt])
+{
+	for (uint32_t p = 0; p < kMaxTbt; p++) out[p] = 0xFFFFFFFF;
+	if (!iomMap) return;
+	volatile uint8_t *base = (volatile uint8_t *)iomMap->getVirtualAddress();
+	for (uint32_t p = 0; p < kMaxTbt; p++)
+		out[p] = *(volatile uint32_t *)(base + iomOff + p * iomStride);
+}
+
+static void iomDecode(uint32_t v, char *o, size_t cap)
+{
+	if (v == 0xFFFFFFFF) { snprintf(o, cap, "?"); return; }
+	const char *act;
+	char tmp[8];
+	switch ((v >> 6) & 0xF) {
+	case 0x0: act = "idle"; break;
+	case 0x3: act = "USB"; break;
+	case 0x4: act = "safe mode"; break;
+	case 0x5: act = "DP"; break;
+	case 0x6: act = "DP+USB"; break;
+	case 0x7: act = "TBT"; break;
+	case 0xC: act = "alt USB"; break;
+	case 0xD: act = "alt TBT+USB"; break;
+	default: snprintf(tmp, sizeof(tmp), "act %x", (v >> 6) & 0xF); act = tmp; break;
+	}
+	snprintf(o, cap, "%s%s%s%s%s (0x%08x)", (v >> 31) & 1 ? "connected " : "", act,
+	         ((v >> 12) & 1) ? " HPD" : "", ((v >> 14) & 1) ? " HPD-TBT" : "", ((v >> 10) & 1) ? " UFP" : "", v);
 }
 
 // Deep Idle sleep action. Diag: snapshot. -s0ixtbtpm: the Linux sequence when
@@ -223,7 +324,7 @@ void S0ixStandby::tbtPublish()
 		}
 	}
 	tbtSnap(tbtAfterWake);
-	static char buf[900];
+	static char buf[1800];
 	size_t n = 0;
 	auto line = [&](const char *what, const TbtSnap &s) {
 		if (!s.valid) return;
@@ -236,6 +337,12 @@ void S0ixStandby::tbtPublish()
 		for (uint32_t i = 0; i < tbtRpCount; i++)
 			snAdd(n, sizeof(buf), snprintf(buf + n, sizeof(buf) - n, ", RP %02x.%x link %s", tbtRp[i].slot >> 3,
 			      tbtRp[i].slot & 7, s.lnksta[i] == 0xFFFF ? "?" : ((s.lnksta[i] >> 13) & 1) ? "up" : "down"));
+		if (iomMap)
+			for (uint32_t p = 0; p < kMaxTbt; p++) {
+				char d[64];
+				iomDecode(s.iom[p], d, sizeof(d));
+				snAdd(n, sizeof(buf), snprintf(buf + n, sizeof(buf) - n, ", IOM p%u %s", p, d));
+			}
 	};
 	line("sleep", tbtAtSleep);
 	if (tbtPm) line("after release", tbtAfterSleep);
@@ -256,4 +363,5 @@ void S0ixStandby::releaseTbt()
 	for (uint32_t i = 0; i < tbtNhiCount; i++) OSSafeReleaseNULL(tbtNhi[i].dev);
 	for (uint32_t i = 0; i < tbtRpCount; i++) OSSafeReleaseNULL(tbtRp[i].dev);
 	tbtNhiCount = tbtRpCount = 0;
+	OSSafeReleaseNULL(iomMap);
 }

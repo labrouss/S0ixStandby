@@ -197,7 +197,7 @@ enum Relevance {
         case "-s0ixacnortc": return ["AC RTC wake block"]
         case "-s0ixrefclk": return ["Display refclk workaround"]
         case "-s0ixpcidump": return ["PME status at wake"]
-        case "-s0ixtbtdiag", "-s0ixtbtpm": return ["TBT", "TBT last sleep"]
+        case "-s0ixtbtdiag", "-s0ixtbtpm": return ["TBT", "TBT IOM", "TBT last sleep"]
         case "s0ixhaltgpe": return ["Halt GPEs", "Halt GPEs last sleep", "Lid device"]
         case "s0ixlidpoll": return ["Lid poll", "Lid device"]
         default: return []

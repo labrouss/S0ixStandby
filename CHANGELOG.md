@@ -4,9 +4,14 @@
 
 Thunderbolt (integrated, Ice Lake and later; no macOS driver for its
 controller). On the EliteBook 840 G8 sleep stays at PC3 with a dock and at
-PC8 after unplugging it, until a reboot; before any dock use it's PC10, with
-the same device power states. The controller's firmware connection manager
-starts with the first dock use and is then kept up by its FORCE_POWER bit.
+PC8 after unplugging it, until a reboot; before any dock use it's PC10.
+Measured with the new diag (840 G8): after unplugging, the controller's
+firmware is already off (FW_READY 0, FORCE_POWER 0), as on a fresh boot; the
+PC8 also happens without WhateverXe's Type-C code (-wex-tc-* / -wex-tbt-dp
+off); every bus-0 PCI power state, the PMC LTRs (ISH LTR ignored too) and the
+PMC LPM requirement status match a PC10 sleep except two unnamed bits; and it
+stays after further sleeps. So it isn't the controller firmware or the PCH:
+the IOM port status below is the next look at the CPU's Type-C side.
 
 - `-s0ixtbtdiag` (read only): the controller's `FW_READY` / `FORCE_POWER`,
   D-state and the Thunderbolt root ports' links at the Deep Idle sleep action
@@ -15,6 +20,13 @@ starts with the first dock use and is then kept up by its FORCE_POWER bit.
   Deep Idle sleep action when nothing is connected (LC mailbox
   PREPARE_FOR_RESET, then FORCE_POWER off), undone first at the wake action.
   Nothing changes if the mailbox doesn't confirm or a dock is connected.
+  Not the fix on the 840 G8: there FORCE_POWER is already off after
+  unplugging.
+- `-s0ixtbtdiag` also reads the IOM (the CPU's Type-C port manager, ACPI
+  `INTC1072` on Tiger Lake, `INTC1079` / `INTC107A` / `INTC10EA` later),
+  read only as Linux `intel_pmc_mux`: each Type-C port's status (connected,
+  USB / DP / TBT / alt-mode activity, HPD) awake at start (`TBT IOM`) and at
+  the sleep action and wake (`TBT last sleep`).
 - `-s0ixd3` never puts a Thunderbolt controller into D3hot any more: without
   the handshake it froze the wake with a dock (840 G8) and caused XDCI wakes
   (L13 Yoga, #9).

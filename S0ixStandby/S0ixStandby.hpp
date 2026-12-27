@@ -458,6 +458,7 @@ private:
 		bool valid, connected;
 		uint32_t cap9[kMaxTbt], cap22[kMaxTbt];
 		uint16_t pmcsr[kMaxTbt], lnksta[kMaxTbt];
+		uint32_t iom[kMaxTbt];   // IOM Type-C port status (0xFFFFFFFF = not read)
 	};
 	TbtNhi tbtNhi[kMaxTbt] {};
 	TbtRp tbtRp[kMaxTbt] {};
@@ -466,6 +467,11 @@ private:
 	bool tbtReleased[kMaxTbt] {};
 	const char *tbtNote[kMaxTbt] {};
 	TbtSnap tbtAtSleep {}, tbtAfterSleep {}, tbtAtWake {}, tbtAfterWake {};
+	IOMemoryMap *iomMap {nullptr};      // IOM (Type-C port manager) MMIO, read only
+	uint32_t iomOff {0}, iomStride {4};
+	bool iomSearched {false};
+	void iomFind();
+	void iomRead(uint32_t out[kMaxTbt]);
 	void setupTbt();
 	void tbtFind();
 	bool tbtConnected();
