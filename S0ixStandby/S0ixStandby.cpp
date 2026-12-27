@@ -2742,7 +2742,7 @@ void S0ixStandby::battTimerFired(OSObject *owner, IOTimerEventSource *sender)
 		if (self->lpssPM) self->setupLpssPM();
 		if (self->pciDump || self->l12Enabled) self->setupPciDump();
 		if ((self->sataSlumber || self->sataD3) && !self->pciDump && !self->l12Enabled) self->setupSata();
-		if ((self->tbtDiag || self->tbtPm) && !self->tbtSearched) self->tbtFind();
+		if ((self->tbtDiag || self->tbtPm || self->tcssRtd3) && !self->tbtSearched) self->tbtFind();
 		self->publishLog();
 		sender->setTimeoutMS(60000);
 	}
@@ -2829,7 +2829,7 @@ void S0ixStandby::onWake()
 	trace(kTraceWakeStart);
 	ecFilterWake();
 	pmeWake();         // read-only, before any driver clears PME_Status (#9)
-	tbtWake();         // FORCE_POWER back on where -s0ixtbtpm cleared it
+	tbtWake();         // FORCE_POWER back on where -s0ixtbtpm cleared it; -s0ixtcssrtd3 power resources back on
 	sataEarlyWake();   // read-only, before anything touches the SATA port (#30)
 	// First: give RTC wakes back before anything else runs.
 	if (rtcBlocked) {

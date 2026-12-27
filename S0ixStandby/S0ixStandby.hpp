@@ -459,6 +459,7 @@ private:
 		uint32_t cap9[kMaxTbt], cap22[kMaxTbt];
 		uint16_t pmcsr[kMaxTbt], lnksta[kMaxTbt];
 		uint32_t iom[kMaxTbt];   // IOM Type-C port status (0xFFFFFFFF = not read)
+		uint32_t iomCtl;         // IOM +0x40: TD3C bit 15, TACK bit 16, DPOF bit 17 (TcssSsdt)
 	};
 	TbtNhi tbtNhi[kMaxTbt] {};
 	TbtRp tbtRp[kMaxTbt] {};
@@ -470,6 +471,25 @@ private:
 	IOMemoryMap *iomMap {nullptr};      // IOM (Type-C port manager) MMIO, read only
 	uint32_t iomOff {0}, iomStride {4};
 	bool iomSearched {false};
+	IOACPIPlatformDevice *tcssDev {nullptr};   // the device with IOMA / PIDS (\\_SB.PC00), for D3C._STA
+	uint64_t iomBase {0};
+	char iomHow[48] {};
+	void iomPublishAwake(const char *when);
+	// -s0ixtcssrtd3: the firmware's Type-C Thunderbolt group power resources
+	// (TcssSsdt TBT0 / TBT1) off at the Deep Idle sleep action, on at wake
+	bool tcssRtd3 {false};
+	IOACPIPlatformDevice *tcssPrDev {nullptr};
+	static constexpr uint32_t kTcssGroups = 2;
+	bool tcssHave[kTcssGroups] {};
+	bool tcssOff[kTcssGroups] {};
+	int8_t tcssStaBefore[kTcssGroups] {}, tcssStaAfterOff[kTcssGroups] {}, tcssStaAfterOn[kTcssGroups] {};
+	IOReturn tcssRetOff[kTcssGroups] {}, tcssRetOn[kTcssGroups] {};
+	const char *tcssNote {nullptr};
+	bool tcssValid {false};
+	void tcssFind();
+	void tcssSleep();
+	void tcssWake();
+	void tcssPublish();
 	void iomFind();
 	void iomRead(uint32_t out[kMaxTbt]);
 	void setupTbt();

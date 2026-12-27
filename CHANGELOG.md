@@ -26,7 +26,19 @@ the IOM port status below is the next look at the CPU's Type-C side.
   `INTC1072` on Tiger Lake, `INTC1079` / `INTC107A` / `INTC10EA` later),
   read only as Linux `intel_pmc_mux`: each Type-C port's status (connected,
   USB / DP / TBT / alt-mode activity, HPD) awake at start (`TBT IOM`) and at
-  the sleep action and wake (`TBT last sleep`).
+  the sleep action and wake (`TBT last sleep`). Firmware without an IOM
+  device (HP EliteBook 840 G8) describes it in Intel's `TcssSsdt` instead:
+  the IOM base then comes from its `IOMA` + `PIDS` methods, and the diag
+  also reads `TD3C` / `TACK` / `DPOF` (IOM +0x40, the TCSS D3cold request
+  that the SSDT's `D3C._OFF` sets) at sleep and wake, and `D3C._STA` awake.
+  macOS has no ACPI power resource handling, so nothing calls `D3C._OFF`
+  after a dock session: the suspect for the PC8.
+- `-s0ixtcssrtd3` (experimental): the firmware's own Thunderbolt group
+  power resources (TcssSsdt `TBT0` / `TBT1`: DMA RTD3, Type-C root port
+  links to L2/L3) `_OFF` at the Deep Idle sleep action when nothing is
+  connected, `_ON` first at the wake action. What Windows / Linux do for an
+  idle port through `_PR0` / `_PR3`; macOS never calls power resources.
+  `TCSS RTD3`, `TCSS RTD3 last sleep`.
 - `-s0ixd3` never puts a Thunderbolt controller into D3hot any more: without
   the handshake it froze the wake with a dock (840 G8) and caused XDCI wakes
   (L13 Yoga, #9).

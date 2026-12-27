@@ -138,7 +138,7 @@ enum Relevance {
         case "-s0ixgpureset", "-s0ixnogpureset", "-s0ixgpuprobe":
             if let g = prop("GPU"), g.contains("not supported") { return Verdict(relevant: false, why: "no Gen11/Gen12 Intel iGPU") }
             return nil
-        case "-s0ixtbtdiag", "-s0ixtbtpm":
+        case "-s0ixtbtdiag", "-s0ixtbtpm", "-s0ixtcssrtd3":
             return intel.contains(where: { tbtIDs.contains($0.device) })
                 ? Verdict(relevant: true, why: "an integrated Intel Thunderbolt controller is present")
                 : Verdict(relevant: false, why: "no integrated Intel Thunderbolt controller")
@@ -198,6 +198,7 @@ enum Relevance {
         case "-s0ixrefclk": return ["Display refclk workaround"]
         case "-s0ixpcidump": return ["PME status at wake"]
         case "-s0ixtbtdiag", "-s0ixtbtpm": return ["TBT", "TBT IOM", "TBT last sleep"]
+        case "-s0ixtcssrtd3": return ["TCSS RTD3", "TCSS RTD3 last sleep"]
         case "s0ixhaltgpe": return ["Halt GPEs", "Halt GPEs last sleep", "Lid device"]
         case "s0ixlidpoll": return ["Lid poll", "Lid device"]
         default: return []
