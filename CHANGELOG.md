@@ -2,15 +2,29 @@
 
 ## 0.12.3 (unreleased)
 
-- `-s0ixtbtpm`, `-s0ixtbtdiag` and `-s0ixtcssrtd3` never touch a Thunderbolt
-  controller another driver owns (e.g. OpenUSB4): `TBT` / `TCSS RTD3` say
-  which driver has it and that the option is off. This is checked again at
-  every sleep, for a driver that binds after the boot search. `-s0ixtcssrtd3`
-  would otherwise cut the controller's DMA power under that driver.
+- `-s0ixtcssrtd3` (experimental) now does what Linux's ACPI power resources do
+  after the Thunderbolt groups: the TCSS D3cold resource `D3C` (`TCOF` at the
+  sleep action, `TCON` first at wake), which also powers off the TCSS xHCI and
+  sets the IOM's `TD3C`. Only with nothing connected (root ports and every
+  IOM port), every group off, the TCSS xHCI in D3hot and `TXHC.SD3C` 0.
+  Config space of the functions that lose power (Thunderbolt controllers,
+  root ports, TCSS xHCI) is saved at sleep and restored at wake where it was
+  lost. With a driver on the controller (e.g. OpenUSB4) it runs only if that
+  driver left it in D3hot, as Linux's PCI core after the driver. On the
+  EliteBook 840 G8 Linux reaches SLP_S0 after a dock session with D3C, TBT0
+  and TBT1 off; macOS stayed at PC8 with `TD3C` 0. `TCSS RTD3 last sleep`
+  shows each step.
+- `-s0ixtbtpm` and `-s0ixtbtdiag` never touch a Thunderbolt controller another
+  driver owns (e.g. OpenUSB4): `TBT` names the driver. Checked again at every
+  sleep, for a driver that binds after the boot search.
 - `-s0ixtbtdiag` keeps reading the Thunderbolt root ports and the IOM (Type-C
   port status, TD3C / TACK / DPOF) at every Deep Idle sleep and wake when a
   driver owns the controller; only the controller itself is no longer read.
   Before, the whole diag went off with OpenUSB4 loaded.
+- With `-s0ixtbtdiag` and a Type-C subsystem, `Display power at sleep / at
+  wake / now` also show the display's AUX power wells (`PWR_WELL_CTL_AUX1` /
+  `AUX2`, Gen11+), read only: whether the display still holds a Type-C or
+  Thunderbolt AUX well at the Deep Idle sleep after a dock session.
 - Docs: `-s0ixtbtpm` doesn't reliably fix the PC8 after a dock session. On
   the EliteBook 840 G8 it gave PC10 in 4 of 5 runs on one day, then PC8 in
   every one of ~260 rounds the next (20 s and 60 s sleeps, with and without

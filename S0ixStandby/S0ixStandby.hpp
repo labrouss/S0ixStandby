@@ -55,7 +55,7 @@ public:
 		uint32_t reg[kGpuRegCount];
 	};
 	// Display power state (read-only): DMC firmware and DC5/DC6 counters.
-	enum { kDispRegCount = 10 };
+	enum { kDispRegCount = 12 };
 	struct DispState {
 		bool valid;
 		uint8_t why;                         // 1 not D0, 2 decode off
@@ -493,6 +493,28 @@ private:
 	IOReturn tcssRetOff[kTcssGroups] {}, tcssRetOn[kTcssGroups] {};
 	const char *tcssNote {nullptr};
 	bool tcssValid {false};
+	// D3C: the TCSS D3cold power resource (TcssSsdt TCOF / TCON), shared by
+	// the Thunderbolt functions and the TCSS xHCI. Off after the groups.
+	struct PcfgSave {
+		bool valid; uint8_t type, msi, msix, pcie;
+		uint32_t hdr[16], msiReg[6];
+		uint16_t msixCtl, devCtl, lnkCtl, devCtl2;
+	};
+	static constexpr uint32_t kTcssCfgMax = 8;
+	IOPCIDevice *tbtOwnedDev[kMaxTbt] {};      // NHIs another driver owns: only read (PMCSR, config save)
+	uint32_t tbtOwnedCount {0};
+	IOPCIDevice *tcssXhci {nullptr};             // TCSS xHCI: class 0C0330 on the same PCI device as an NHI
+	IOACPIPlatformDevice *tcssXhcAcpi {nullptr}; // its ACPI node (TXHC), for SD3C
+	bool tcssHaveD3c {false}, tcssD3cDid {false};
+	uint8_t tcssD3cWhy {0};
+	IOReturn tcssRetD3cOff {kIOReturnSuccess}, tcssRetD3cOn {kIOReturnSuccess};
+	uint32_t tcssCtlAfterOff {0xFFFFFFFF}, tcssCtlAfterOn {0xFFFFFFFF};
+	uint32_t tcssXhcIdAfterOff {0xFFFFFFFF}, tcssXhcIdAfterOn {0xFFFFFFFF};
+	IOPCIDevice *tcssCfgDev[kTcssCfgMax] {};
+	PcfgSave tcssCfg[kTcssCfgMax] {};
+	uint32_t tcssCfgCount {0}, tcssCfgRestored {0};
+	static void pcfgSave(IOPCIDevice *d, PcfgSave &s);
+	static bool pcfgRestore(IOPCIDevice *d, const PcfgSave &s);
 	void tcssFind();
 	void tcssSleep();
 	void tcssWake();

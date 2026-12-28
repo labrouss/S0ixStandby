@@ -488,7 +488,7 @@ void S0ixStandby::publishGPU()
 // whether the display ever reaches DC5/DC6. Same registers as Linux's
 // i915_dmc_info. Nothing is written.
 
-enum { kDispProg, kDispSsp, kDispHtp, kDispDcEn, kDispDc5, kDispDc6, kDispDc3co, kDispPw1, kDispPw2, kDispSchick1 };
+enum { kDispProg, kDispSsp, kDispHtp, kDispDcEn, kDispDc5, kDispDc6, kDispDc3co, kDispPw1, kDispPw2, kDispSchick1, kDispAux1, kDispAux2 };
 
 void S0ixStandby::dispCapture(DispState &d, const DispState *ref)
 {
@@ -520,6 +520,12 @@ void S0ixStandby::dispCapture(DispState &d, const DispState *ref)
 		0x45400,                                   // HSW_PWR_WELL_CTL1 (BIOS)
 		0x45404,                                   // HSW_PWR_WELL_CTL2 (driver)
 		0xC2000,                                   // SOUTH_CHICKEN1 (bit 7 SBCLK_RUN_REFCLK_DIS)
+		// Gen11+ AUX power wells (ICL_PWR_WELL_CTL_AUX1 BIOS / AUX2 driver;
+		// Gen12: AUX A-C, USBC1-6, TBT1-6, 2 bits each). Only with a Type-C
+		// subsystem found (-s0ixtbtdiag): to see whether the display still
+		// holds a Type-C / Thunderbolt AUX well at the Deep Idle sleep.
+		tbtDiag && iomMap ? 0x45440u : 0u,
+		tbtDiag && iomMap ? 0x45444u : 0u,
 	};
 	for (uint32_t i = 0; i < kDispRegCount; i++)
 		d.reg[i] = off[i] ? gpuRead(off[i]) : 0;
@@ -538,6 +544,10 @@ void S0ixStandby::dispFormat(const DispState &d, char *out, size_t size)
 	         dc, (dc & 3) == 2 ? "DC6 allowed" : (dc & 3) == 1 ? "DC5 allowed" : "DC5/DC6 off",
 	         (dc & 8) ? ", DC9" : "",
 	         d.reg[kDispDc5], d.reg[kDispDc6], d.reg[kDispDc3co], d.reg[kDispPw1], d.reg[kDispPw2], d.reg[kDispSchick1]);
+	if (d.reg[kDispAux1] || d.reg[kDispAux2]) {
+		size_t n = strlen(out);
+		if (n < size) snprintf(out + n, size - n, ", PWR_WELL_CTL_AUX1 0x%08x, AUX2 0x%08x", d.reg[kDispAux1], d.reg[kDispAux2]);
+	}
 }
 
 // -s0ixrefclk (experiment): i915 sets SOUTH_CHICKEN1 bit 7 (SBCLK_RUN_REFCLK_DIS,

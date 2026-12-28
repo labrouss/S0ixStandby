@@ -132,6 +132,8 @@ void S0ixStandby::tbtFind()
 	OSSafeReleaseNULL(match);
 	if (!it) return;   // nothing registered yet: the next timer tick tries again
 	tbtSearched = true;
+	IOPCIDevice *xhciCand[kMaxTbt] {};
+	uint32_t xhciCandCount = 0;
 	while (OSObject *o = it->getNextObject()) {
 		IOPCIDevice *dev = OSDynamicCast(IOPCIDevice, o);
 		if (!dev || dev->getBusNumber() != 0) continue;
@@ -139,12 +141,14 @@ void S0ixStandby::tbtFind()
 		if ((id & 0xFFFF) != 0x8086) continue;
 		uint16_t did = (uint16_t)(id >> 16);
 		uint32_t cls = dev->configRead32(kIOPCIConfigClassCode) >> 8;
+		if (cls == 0x0C0330 && xhciCandCount < kMaxTbt) xhciCand[xhciCandCount++] = dev;   // matched to an NHI below
 		if (s0ixIsTbtNhi(did) && tbtNhiCount < kMaxTbt) {
 			char drv[40];
 			if (tbtDriverName(dev, drv, sizeof(drv))) {   // a driver owns it (e.g. OpenUSB4): leave alone
 				size_t o = strlen(tbtOwner);
 				snprintf(tbtOwner + o, sizeof(tbtOwner) - o, "%sNHI 00:%02x.%x by %s", o ? ", " : "",
 				         dev->getDeviceNumber(), dev->getFunctionNumber(), drv);
+				if (tbtOwnedCount < kMaxTbt) { dev->retain(); tbtOwnedDev[tbtOwnedCount++] = dev; }
 				continue;
 			}
 			UInt8 pm = 0;
@@ -165,6 +169,14 @@ void S0ixStandby::tbtFind()
 			tbtRp[tbtRpCount].slot = (uint8_t)((dev->getDeviceNumber() << 3) | dev->getFunctionNumber());
 			tbtRpCount++;
 		}
+	}
+	// The TCSS xHCI shares its PCI device number with an NHI (Ice Lake and later).
+	for (uint32_t x = 0; x < xhciCandCount && !tcssXhci; x++) {
+		uint8_t dn = xhciCand[x]->getDeviceNumber();
+		bool sib = false;
+		for (uint32_t i = 0; i < tbtNhiCount; i++) sib |= (tbtNhi[i].slot >> 3) == dn;
+		for (uint32_t i = 0; i < tbtOwnedCount; i++) sib |= tbtOwnedDev[i]->getDeviceNumber() == dn;
+		if (sib) { xhciCand[x]->retain(); tcssXhci = xhciCand[x]; }
 	}
 	it->release();
 	char b[200];
@@ -196,14 +208,7 @@ void S0ixStandby::tbtFind()
 		setProperty("TBT", b);
 		LOG("TBT %s", b);
 	}
-	if (tbtDiag || tbtPm) iomFind();
-	if (tcssRtd3 && tbtOwner[0]) {
-		// TG0F/TG1F cut the DMA power under that driver: never with one bound
-		tcssRtd3 = false;
-		snprintf(b, sizeof(b), "-s0ixtcssrtd3 on, but the Thunderbolt controller is driven (%s): off", tbtOwner);
-		setProperty("TCSS RTD3", b);
-		LOG("TCSS RTD3 %s", b);
-	}
+	if (tbtDiag || tbtPm || tcssRtd3) iomFind();   // -s0ixtcssrtd3: connected check and TD3C
 	if (tcssRtd3) tcssFind();
 }
 
@@ -411,14 +416,7 @@ void S0ixStandby::tbtSleep()
 	tcssValid = false;
 	if (lastSleepType != kSleepTypeDeepIdle) return;
 	// A driver can bind after the boot search: check again at every sleep.
-	bool owned = false;
-	for (uint32_t i = 0; i < tbtNhiCount; i++) owned |= tbtNhi[i].dev->getClient() != nullptr;
-	if (tcssRtd3 && !owned) tcssSleep();
-	else if (tcssRtd3) {
-		for (uint32_t g = 0; g < kTcssGroups; g++) tcssOff[g] = false;   // nothing to turn back on at wake
-		tcssValid = true;
-		tcssNote = "Thunderbolt controller now has a driver: left alone";
-	}
+	if (tcssRtd3) tcssSleep();   // checks a bound driver's D-state itself
 	if (!tbtDiag && !tbtPm) return;
 	if (!tbtNhiCount && !tbtRpCount && !iomMap) return;
 	tbtSnap(tbtAtSleep);
@@ -576,6 +574,10 @@ void S0ixStandby::releaseTbt()
 	OSSafeReleaseNULL(tcssDev);
 	OSSafeReleaseNULL(tcssPrDev);
 	for (uint32_t g = 0; g < kTcssGroups; g++) OSSafeReleaseNULL(tcssDma[g]);
+	for (uint32_t i = 0; i < tbtOwnedCount; i++) OSSafeReleaseNULL(tbtOwnedDev[i]);
+	tbtOwnedCount = 0;
+	OSSafeReleaseNULL(tcssXhci);
+	OSSafeReleaseNULL(tcssXhcAcpi);
 }
 
 // ---------------------------------------------------------------------------
@@ -627,7 +629,7 @@ void S0ixStandby::tcssFind()
 		}
 	}
 	if (it) it->release();
-	char b[240];
+	char b[480];
 	if (!tcssPrDev) {
 		tcssRtd3 = false;
 		setProperty("TCSS RTD3", "-s0ixtcssrtd3 on, but no TG0F / TG0N (TcssSsdt Thunderbolt group methods) in ACPI: off");
@@ -647,6 +649,7 @@ void S0ixStandby::tcssFind()
 		if (!d) continue;
 		for (uint32_t g = 0; g < kTcssGroups; g++)
 			if (!tcssDma[g] && d->getName() && !strncmp(d->getName(), kTcssDma[g], 4)) { d->retain(); tcssDma[g] = d; }
+		if (!tcssXhcAcpi && d->getName() && !strncmp(d->getName(), "TXHC", 4)) { d->retain(); tcssXhcAcpi = d; }
 	}
 	OSSafeReleaseNULL(ci);
 	int8_t itim = tcssItim(tcssPrDev);
@@ -663,6 +666,16 @@ void S0ixStandby::tcssFind()
 		else snAdd(n, sizeof(b), snprintf(b + n, sizeof(b) - n, ", group %u: %s.STAT %d SD3C %d", g, kTcssDma[g], st,
 		                                  tcssNum(tcssDma[g], "SD3C")));
 	}
+	tcssHaveD3c = tcssXhci && tcssXhcAcpi && tcssPrDev->validateObject("TCOF") == kIOReturnSuccess &&
+	              tcssPrDev->validateObject("TCON") == kIOReturnSuccess;
+	if (tcssHaveD3c)
+		snAdd(n, sizeof(b), snprintf(b + n, sizeof(b) - n, ", D3C (TCOF / TCON) with TCSS xHCI 00:%02x.%x, TXHC.SD3C %d",
+		      tcssXhci->getDeviceNumber(), tcssXhci->getFunctionNumber(), tcssNum(tcssXhcAcpi, "SD3C")));
+	else
+		snAdd(n, sizeof(b), snprintf(b + n, sizeof(b) - n, ", no D3C (%s)",
+		      !tcssXhci ? "no TCSS xHCI" : !tcssXhcAcpi ? "no TXHC in ACPI" : "no TCOF / TCON"));
+	if (tbtOwner[0])
+		snAdd(n, sizeof(b), snprintf(b + n, sizeof(b) - n, "; controller driven (%s): only when that driver left it in D3hot", tbtOwner));
 	if (itim == 0) {
 		tcssRtd3 = false;
 		snAdd(n, sizeof(b), snprintf(b + n, sizeof(b) - n, "; ITIM 0 (TBT image not valid, as _ON/_OFF): off"));
@@ -671,7 +684,70 @@ void S0ixStandby::tcssFind()
 	LOG("TCSS RTD3 %s", b);
 }
 
-// Deep Idle sleep action, after the drivers have slept.
+// Config space of a function that may lose power (D3cold): what Linux's
+// pci_save_state keeps. Restored at wake only if it was actually lost.
+static const UInt8 kCapMsi = 0x05, kCapMsix = 0x11;   // PCI capability IDs
+
+void S0ixStandby::pcfgSave(IOPCIDevice *d, PcfgSave &s)
+{
+	s = PcfgSave {};
+	if (!d) return;
+	for (uint32_t i = 0; i < 16; i++) s.hdr[i] = d->configRead32((UInt8)(i * 4));
+	if (s.hdr[0] == 0xFFFFFFFF) return;
+	s.type = (uint8_t)((s.hdr[3] >> 16) & 0x7F);
+	UInt8 o = 0;
+	if (d->findPCICapability(kCapMsi, &o) && o) {
+		s.msi = o;
+		for (uint32_t i = 0; i < 6; i++) s.msiReg[i] = d->configRead32((UInt8)(o + i * 4));
+	}
+	o = 0;
+	if (d->findPCICapability(kCapMsix, &o) && o) { s.msix = o; s.msixCtl = d->configRead16((UInt8)(o + 2)); }
+	o = 0;
+	if (d->findPCICapability(kIOPCIPCIExpressCapability, &o) && o) {
+		s.pcie = o;
+		s.devCtl = d->configRead16((UInt8)(o + 0x08));
+		s.lnkCtl = d->configRead16((UInt8)(o + 0x10));
+		s.devCtl2 = d->configRead16((UInt8)(o + 0x28));
+	}
+	s.valid = true;
+}
+
+bool S0ixStandby::pcfgRestore(IOPCIDevice *d, const PcfgSave &s)
+{
+	if (!d || !s.valid || d->configRead32(0) != s.hdr[0]) return false;   // not back (or a different function)
+	const uint8_t key = s.type == 1 ? 0x18 : 0x10;                      // bus numbers / BAR0
+	if (d->configRead32(key) == s.hdr[key / 4]) return false;           // kept its state
+	if (s.pcie) {
+		d->configWrite16((UInt8)(s.pcie + 0x08), s.devCtl);
+		d->configWrite16((UInt8)(s.pcie + 0x28), s.devCtl2);
+		d->configWrite16((UInt8)(s.pcie + 0x10), s.lnkCtl);
+	}
+	const uint32_t last = s.type == 1 ? 12 : 9;                         // type 1: windows up to 0x30
+	for (uint32_t i = 4; i <= last; i++) d->configWrite32((UInt8)(i * 4), s.hdr[i]);
+	d->configWrite32(0x0C, s.hdr[3] & 0x0000FFFF);                       // cache line, latency
+	d->configWrite32(0x3C, s.hdr[15]);
+	if (s.msi) {
+		const uint16_t ctl = (uint16_t)(s.msiReg[0] >> 16);
+		const uint32_t dw = ((ctl & (1u << 7)) ? 4u : 3u) + ((ctl & (1u << 8)) ? 1u : 0u);   // 64-bit, per-vector mask
+		for (uint32_t i = 1; i < dw; i++) d->configWrite32((UInt8)(s.msi + i * 4), s.msiReg[i]);
+		d->configWrite16((UInt8)(s.msi + 2), ctl);
+	}
+	if (s.msix) d->configWrite16((UInt8)(s.msix + 2), s.msixCtl);
+	d->configWrite16(kIOPCIConfigCommand, (UInt16)(s.hdr[1] & 0xFFFF));   // last, as Linux
+	return true;
+}
+
+static bool pciD3hot(IOPCIDevice *d)
+{
+	UInt8 pm = 0;
+	if (!d || !d->findPCICapability(kIOPCIPowerManagementCapability, &pm) || !pm) return false;
+	uint16_t v = d->configRead16((UInt8)(pm + 4));
+	return v != 0xFFFF && (v & 3) == 3;
+}
+
+// Deep Idle sleep action, after the drivers have slept. Linux (ACPI power
+// resources, _PR3 = D3C + TBTn on each Thunderbolt function, D3C on the
+// TCSS xHCI): the groups off first, then D3C (TCOF: TCSS xHCI off, IOM TD3C).
 void S0ixStandby::tcssSleep()
 {
 	for (uint32_t g = 0; g < kTcssGroups; g++) {
@@ -680,26 +756,82 @@ void S0ixStandby::tcssSleep()
 		tcssRetOff[g] = tcssRetOn[g] = kIOReturnSuccess;
 	}
 	tcssNote = nullptr;
+	tcssD3cDid = false;
+	tcssD3cWhy = 0;
+	tcssRetD3cOff = tcssRetD3cOn = kIOReturnSuccess;
+	tcssCtlAfterOff = tcssCtlAfterOn = tcssXhcIdAfterOff = tcssXhcIdAfterOn = 0xFFFFFFFF;
+	tcssCfgCount = tcssCfgRestored = 0;
 	if (!tcssPrDev) return;
 	tcssValid = true;
 	if (tbtConnected()) { tcssNote = "something connected: left alone"; return; }
+	if (iomMap && iomOff) {
+		uint32_t v[kMaxTbt];
+		iomRead(v);
+		for (uint32_t p = 0; p < kMaxTbt; p++)
+			if (v[p] != 0xFFFFFFFF && (v[p] >> 31)) { tcssNote = "a Type-C port is connected: left alone"; return; }
+	}
+	// A driver that owns a Thunderbolt controller must have put it in D3hot:
+	// it does its own handshake first (as Linux's driver before the PCI core
+	// takes the function to D3cold).
+	for (uint32_t i = 0; i < tbtOwnedCount; i++)
+		if (!pciD3hot(tbtOwnedDev[i])) { tcssNote = "the controller's driver left it out of D3hot: left alone"; return; }
+	for (uint32_t i = 0; i < tbtNhiCount; i++)
+		if (tbtNhi[i].dev->getClient() && !pciD3hot(tbtNhi[i].dev)) {
+			tcssNote = "a driver bound the controller after boot and left it out of D3hot: left alone";
+			return;
+		}
+	// Save what loses power: the controllers, the root ports, the TCSS xHCI.
+	auto keep = [&](IOPCIDevice *d) {
+		if (!d || tcssCfgCount >= kTcssCfgMax) return;
+		pcfgSave(d, tcssCfg[tcssCfgCount]);
+		if (tcssCfg[tcssCfgCount].valid) tcssCfgDev[tcssCfgCount++] = d;
+	};
+	for (uint32_t i = 0; i < tbtOwnedCount; i++) keep(tbtOwnedDev[i]);
+	for (uint32_t i = 0; i < tbtNhiCount; i++) keep(tbtNhi[i].dev);
+	for (uint32_t i = 0; i < tbtRpCount; i++) keep(tbtRp[i].dev);
+	if (tcssHaveD3c) keep(tcssXhci);
+	bool groupsOff = true;
 	for (uint32_t g = 0; g < kTcssGroups; g++) {
 		if (!tcssHave[g]) continue;
 		tcssStaBefore[g] = tcssNum(tcssDma[g], "STAT");
-		if (tcssStaBefore[g] != 1) continue;            // already off (or unknown)
-		if (tcssNum(tcssDma[g], "SD3C") > 0) { tcssStaBefore[g] = 2; continue; }   // firmware asked to skip D3cold
+		if (tcssStaBefore[g] == 0) continue;                // already off
+		if (tcssStaBefore[g] != 1) { groupsOff = false; continue; }   // unknown
+		if (tcssNum(tcssDma[g], "SD3C") > 0) { tcssStaBefore[g] = 2; groupsOff = false; continue; }   // firmware asked to skip D3cold
 		OSObject *r = nullptr;
 		tcssRetOff[g] = tcssPrDev->evaluateObject(kTcssOffM[g], &r);
 		OSSafeReleaseNULL(r);
 		tcssStaAfterOff[g] = tcssNum(tcssDma[g], "STAT");
 		tcssOff[g] = (tcssRetOff[g] == kIOReturnSuccess && tcssStaAfterOff[g] == 0);
+		groupsOff &= tcssOff[g];
+	}
+	// D3C last, only with every group off and the TCSS xHCI in D3hot (its driver asleep).
+	if (!tcssHaveD3c) tcssD3cWhy = 1;
+	else if (!groupsOff) tcssD3cWhy = 2;
+	else if (!pciD3hot(tcssXhci)) tcssD3cWhy = 3;
+	else if (tcssNum(tcssXhcAcpi, "SD3C") > 0) tcssD3cWhy = 4;
+	else {
+		OSObject *r = nullptr;
+		tcssRetD3cOff = tcssPrDev->evaluateObject("TCOF", &r);
+		OSSafeReleaseNULL(r);
+		tcssD3cDid = tcssRetD3cOff == kIOReturnSuccess;
+		tcssCtlAfterOff = iomCtlRead(iomMap);
+		tcssXhcIdAfterOff = tcssXhci->configRead32(0);
+		tcssD3cWhy = 5;
 	}
 }
 
-// First at the wake action: back on where the sleep action turned it off.
+// First at the wake action, before any driver: the reverse order, D3C on
+// (TCON), then the groups, then config space where it was lost.
 void S0ixStandby::tcssWake()
 {
 	if (!tcssPrDev || !tcssValid) return;
+	if (tcssD3cDid) {
+		OSObject *r = nullptr;
+		tcssRetD3cOn = tcssPrDev->evaluateObject("TCON", &r);
+		OSSafeReleaseNULL(r);
+		tcssCtlAfterOn = iomCtlRead(iomMap);
+		tcssXhcIdAfterOn = tcssXhci ? tcssXhci->configRead32(0) : 0xFFFFFFFF;
+	}
 	for (uint32_t g = 0; g < kTcssGroups; g++) {
 		if (!tcssOff[g]) continue;
 		OSObject *r = nullptr;
@@ -707,13 +839,15 @@ void S0ixStandby::tcssWake()
 		OSSafeReleaseNULL(r);
 		tcssStaAfterOn[g] = tcssNum(tcssDma[g], "STAT");
 	}
+	for (uint32_t i = 0; i < tcssCfgCount; i++)
+		if (pcfgRestore(tcssCfgDev[i], tcssCfg[i])) tcssCfgRestored |= 1u << i;
 }
 
 void S0ixStandby::tcssPublish()
 {
 	if (!tcssValid) return;
 	tcssValid = false;
-	char b[320];
+	char b[640];
 	size_t n = 0;
 	if (tcssNote) snAdd(n, sizeof(b), snprintf(b + n, sizeof(b) - n, "%s", tcssNote));
 	for (uint32_t g = 0; g < kTcssGroups && !tcssNote; g++) {
@@ -721,11 +855,35 @@ void S0ixStandby::tcssPublish()
 		snAdd(n, sizeof(b), snprintf(b + n, sizeof(b) - n, "%sgroup %u: %s.STAT %d", n ? "; " : "", g, kTcssDma[g],
 		      tcssStaBefore[g] == 2 ? 1 : tcssStaBefore[g]));
 		if (tcssStaBefore[g] == 2) { snAdd(n, sizeof(b), snprintf(b + n, sizeof(b) - n, " (SD3C set: left alone)")); continue; }
+		if (tcssStaBefore[g] == 0) { snAdd(n, sizeof(b), snprintf(b + n, sizeof(b) - n, " (already off)")); continue; }
 		if (tcssStaBefore[g] != 1) { snAdd(n, sizeof(b), snprintf(b + n, sizeof(b) - n, " (left alone)")); continue; }
 		snAdd(n, sizeof(b), snprintf(b + n, sizeof(b) - n, ", %s 0x%x -> STAT %d", kTcssOffM[g], (unsigned)tcssRetOff[g], tcssStaAfterOff[g]));
 		if (tcssOff[g])
 			snAdd(n, sizeof(b), snprintf(b + n, sizeof(b) - n, ", wake %s 0x%x -> STAT %d", kTcssOnM[g], (unsigned)tcssRetOn[g],
 			      tcssStaAfterOn[g]));
+	}
+	if (!tcssNote) {
+		static const char *const kWhy[] = {"", "no D3C", "a group stayed on", "TCSS xHCI not in D3hot",
+		                                   "TXHC.SD3C set (firmware: skip D3cold)", ""};
+		if (tcssD3cWhy == 5) {
+			char c0[80], c1[80];
+			iomCtlDecode(tcssCtlAfterOff, c0, sizeof(c0));
+			iomCtlDecode(tcssCtlAfterOn, c1, sizeof(c1));
+			snAdd(n, sizeof(b), snprintf(b + n, sizeof(b) - n, "; D3C: TCOF 0x%x -> %s, TCSS xHCI id 0x%08x; wake TCON 0x%x -> %s, xHCI id 0x%08x",
+			      (unsigned)tcssRetD3cOff, c0, tcssXhcIdAfterOff, (unsigned)tcssRetD3cOn, c1, tcssXhcIdAfterOn));
+		} else if (tcssD3cWhy && tcssD3cWhy < 5)
+			snAdd(n, sizeof(b), snprintf(b + n, sizeof(b) - n, "; D3C left on (%s)", kWhy[tcssD3cWhy]));
+		if (tcssCfgCount) {
+			snAdd(n, sizeof(b), snprintf(b + n, sizeof(b) - n, "; config restored:"));
+			bool any = false;
+			for (uint32_t i = 0; i < tcssCfgCount; i++)
+				if (tcssCfgRestored & (1u << i)) {
+					any = true;
+					snAdd(n, sizeof(b), snprintf(b + n, sizeof(b) - n, " 00:%02x.%x", tcssCfgDev[i]->getDeviceNumber(),
+					      tcssCfgDev[i]->getFunctionNumber()));
+				}
+			if (!any) snAdd(n, sizeof(b), snprintf(b + n, sizeof(b) - n, " none needed"));
+		}
 	}
 	setProperty("TCSS RTD3 last sleep", b);
 	LOG("TCSS RTD3 last sleep: %s", b);
