@@ -7,6 +7,10 @@
   which driver has it and that the option is off. This is checked again at
   every sleep, for a driver that binds after the boot search. `-s0ixtcssrtd3`
   would otherwise cut the controller's DMA power under that driver.
+- `-s0ixtbtdiag` keeps reading the Thunderbolt root ports and the IOM (Type-C
+  port status, TD3C / TACK / DPOF) at every Deep Idle sleep and wake when a
+  driver owns the controller; only the controller itself is no longer read.
+  Before, the whole diag went off with OpenUSB4 loaded.
 - Docs: `-s0ixtbtpm` doesn't reliably fix the PC8 after a dock session. On
   the EliteBook 840 G8 it gave PC10 in 4 of 5 runs on one day, then PC8 in
   every one of ~260 rounds the next (20 s and 60 s sleeps, with and without

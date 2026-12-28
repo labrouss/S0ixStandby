@@ -168,10 +168,18 @@ void S0ixStandby::tbtFind()
 	}
 	it->release();
 	char b[200];
+	bool wantTbt = tbtDiag || tbtPm;   // -s0ixtcssrtd3 alone doesn't publish TBT
 	if (!tbtNhiCount && tbtOwner[0]) {
-		snprintf(b, sizeof(b), "%s on, but the Thunderbolt controller is driven (%s): off, that driver handles its sleep",
-		         tbtPm ? "-s0ixtbtpm" : "-s0ixtbtdiag", tbtOwner);
+		size_t n = 0;
+		if (tbtPm) snAdd(n, sizeof(b), snprintf(b + n, sizeof(b) - n,
+		                 "-s0ixtbtpm off: the Thunderbolt controller is driven (%s), that driver handles its sleep", tbtOwner));
+		else snAdd(n, sizeof(b), snprintf(b + n, sizeof(b) - n, "read only (-s0ixtbtdiag): controller driven (%s), not read", tbtOwner));
 		tbtPm = false;
+		if (tbtDiag || tbtRpCount) {
+			snAdd(n, sizeof(b), snprintf(b + n, sizeof(b) - n, ";%s root ports", tbtRpCount ? "" : " no"));
+			for (uint32_t i = 0; i < tbtRpCount; i++)
+				snAdd(n, sizeof(b), snprintf(b + n, sizeof(b) - n, " 00:%02x.%x", tbtRp[i].slot >> 3, tbtRp[i].slot & 7));
+		}
 	} else if (!tbtNhiCount) {
 		snprintf(b, sizeof(b), "%s on, but no unbound Intel Thunderbolt controller (NHI) on bus 0", tbtPm ? "-s0ixtbtpm" : "-s0ixtbtdiag");
 		tbtPm = false;
@@ -184,7 +192,7 @@ void S0ixStandby::tbtFind()
 		for (uint32_t i = 0; i < tbtRpCount; i++)
 			snAdd(n, sizeof(b), snprintf(b + n, sizeof(b) - n, " 00:%02x.%x", tbtRp[i].slot >> 3, tbtRp[i].slot & 7));
 	}
-	if (tbtDiag || tbtPm) {
+	if (wantTbt) {
 		setProperty("TBT", b);
 		LOG("TBT %s", b);
 	}
@@ -411,7 +419,8 @@ void S0ixStandby::tbtSleep()
 		tcssValid = true;
 		tcssNote = "Thunderbolt controller now has a driver: left alone";
 	}
-	if (!tbtNhiCount || (!tbtDiag && !tbtPm)) return;
+	if (!tbtDiag && !tbtPm) return;
+	if (!tbtNhiCount && !tbtRpCount && !iomMap) return;
 	tbtSnap(tbtAtSleep);
 	if (!tbtPm) return;
 	for (uint32_t i = 0; i < tbtNhiCount; i++) {
@@ -485,7 +494,7 @@ void S0ixStandby::tbtSleep()
 void S0ixStandby::tbtWake()
 {
 	if (tcssRtd3) tcssWake();
-	if (!tbtNhiCount || (!tbtDiag && !tbtPm) || !tbtAtSleep.valid) return;
+	if ((!tbtDiag && !tbtPm) || !tbtAtSleep.valid) return;
 	tbtSnap(tbtAtWake);
 	for (uint32_t i = 0; i < tbtNhiCount; i++) {
 		if (!tbtReleased[i]) continue;
@@ -502,7 +511,7 @@ void S0ixStandby::tbtWake()
 void S0ixStandby::tbtPublish()
 {
 	if (tcssRtd3) tcssPublish();
-	if (!tbtNhiCount || !tbtAtSleep.valid) return;
+	if (!tbtAtSleep.valid) return;
 	bool any = false;
 	for (uint32_t i = 0; i < tbtNhiCount; i++) any |= tbtReleased[i];
 	if (any) {
