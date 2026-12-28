@@ -12,13 +12,19 @@
   lost. With a driver on the controller (e.g. OpenUSB4) it runs only if that
   driver left it in D3hot, as Linux's PCI core after the driver. On the
   EliteBook 840 G8 Linux reaches SLP_S0 after a dock session with D3C, TBT0
-  and TBT1 off; macOS stayed at PC8 with `TD3C` 0. `TCSS RTD3 last sleep`
-  shows each step.
+  and TBT1 off; macOS stayed at PC8 with `TD3C` 0. With D3C the IOM
+  acknowledges TCSS D3cold (`TD3C` 1, `TACK` 1) and the dock, its monitors
+  and USB work after the wake, but the package still stays at PC8 after a
+  dock session. `TCSS RTD3 last sleep` shows each step.
 - `-s0ixtccold` (experiment, Tiger Lake only): PCODE TC-cold unblock at the
   Deep Idle sleep action with the display fully off and no Type-C port
   connected, block again first at wake. Tests whether a display driver's
   whole-boot TC-cold block (WhateverXe) is what keeps a port a dock used in
   its last state and the package at PC8. `TC-cold test` shows each step.
+  On the EliteBook 840 G8 the unblock and the block again succeed and the
+  port returns to idle during the sleep (as on Linux), the dock works after
+  the wake, but the package still stays at PC8: the PC8 after a dock session
+  is outside the Type-C path and still open.
 - `-s0ixtbtpm` and `-s0ixtbtdiag` never touch a Thunderbolt controller another
   driver owns (e.g. OpenUSB4): `TBT` names the driver. Checked again at every
   sleep, for a driver that binds after the boot search.
