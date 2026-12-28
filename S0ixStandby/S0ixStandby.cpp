@@ -510,6 +510,7 @@ bool S0ixStandby::start(IOService *provider)
 	// (HDA power gating for S0i3.0, brandonedley #7); needs -s0ixhdapm.
 	{ uint32_t v = 0; if (PE_parse_boot_argn("s0ixhdapg", &v, sizeof(v))) { hdaPgValue = v; hdaPgSet = true; } }
 	refclkWA = bootArg("-s0ixrefclk");
+	tcColdTest = bootArg("-s0ixtccold");
 	acNoRtc = bootArg("-s0ixacnortc");
 	ecWake = bootArg("-s0ixecwake");
 	uint32_t fn = 0;
@@ -2774,6 +2775,7 @@ void S0ixStandby::onSleep()
 		gpuSleep();
 		dispCapture(dispAtSleep, nullptr);
 		if (refclkWA) refclkSleep();
+		if (tcColdTest) tcColdSleep();
 	}
 	// Drivers (and IOPCIFamily's D3 transition) are done by now.
 	wifiPmcsrSleep = wifiDev ? wifiDev->configRead16(wifiPmCap + 4) : 0xFFFF;
@@ -2872,6 +2874,7 @@ void S0ixStandby::onWake()
 	if (gpuMMIO) {
 		dispCapture(dispAtWake, &dispAtSleep);
 		if (refclkWA) refclkWake();
+		if (tcColdTest) tcColdWake();
 		gpuWake();
 	}
 	wifiPmcsrWake = wifiDev ? wifiDev->configRead16(wifiPmCap + 4) : 0xFFFF;

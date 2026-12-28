@@ -252,6 +252,15 @@ private:
 	uint32_t refclkCount {0}, refclkReadback {0};
 	void refclkSleep();
 	void refclkWake();
+	// -s0ixtccold (experiment, Tiger Lake): PCODE TC-cold unblock at the Deep
+	// Idle sleep action, block again first at wake (the display driver's
+	// own state stays as it was).
+	bool tcColdTest {false}, tcColdDone {false};
+	uint8_t tcColdWhy {0};                    // 0 waiting, 1 done, 2 display up, 3 port connected, 4 mailbox busy/failed, 5 not TGL, 6 not Deep Idle
+	uint32_t tcColdSleepSts {0}, tcColdWakeSts {0}, tcColdWakeData {0}, tcColdCount {0};
+	bool pcodeTcCold(bool block, uint32_t &sts, uint32_t &data);
+	void tcColdSleep();
+	void tcColdWake();
 	void recordGPU();
 	void cleanNvram();
 

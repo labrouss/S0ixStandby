@@ -594,6 +594,76 @@ void S0ixStandby::refclkWake()
 	refclkCount++;
 }
 
+// -s0ixtccold (experiment, Tiger Lake only): Linux i915 unblocks TC-cold
+// (PCODE mailbox command 0x26, data 1) when no Type-C port is in use, and the
+// IOM then resets idle ports. A display driver that keeps a TC-cold block for
+// the whole boot (WhateverXe's TC-cold protection) leaves a port that a dock
+// used in its last state (EliteBook 840 G8: IOM p0 0x580b, PC8 until reboot).
+// Unblock only with the display core fully off (DC9, power wells 0) and no
+// Type-C port connected; block again (data 0) first at wake, before any
+// driver, so the driver's own bookkeeping stays true.
+static const uint32_t kPcodeMbox = 0x138124, kPcodeData0 = 0x138128, kPcodeData1 = 0x13812C;
+static const uint32_t kPcodeReady = 1u << 31, kPcodeTcCold = 0x26;
+
+bool S0ixStandby::pcodeTcCold(bool block, uint32_t &sts, uint32_t &data)
+{
+	for (int attempt = 0; attempt < 3; attempt++) {
+		sts = gpuRead(kPcodeMbox);
+		if (sts == 0xFFFFFFFF) return false;
+		if (sts & kPcodeReady) { IODelay(1000); continue; }    // busy: someone else's command
+		gpuWrite(kPcodeData0, block ? 0u : 1u);
+		gpuWrite(kPcodeData1, 0);
+		gpuWrite(kPcodeMbox, kPcodeTcCold | kPcodeReady);
+		bool done = false;
+		for (int t = 0; t < 2050 && !done; t++) {          // up to ~20 ms, as i915
+			sts = gpuRead(kPcodeMbox);
+			if (sts == 0xFFFFFFFF) return false;
+			if (!(sts & kPcodeReady)) done = true;
+			else IODelay(10);
+		}
+		if (!done) return false;
+		data = gpuRead(kPcodeData0);
+		if ((sts & 0xFF) == 0 && !(block && (data & 1))) return true;   // block: data bit 0 = exit failed
+		IODelay(1000);
+	}
+	return false;
+}
+
+void S0ixStandby::tcColdSleep()
+{
+	tcColdDone = false;
+	tcColdSleepSts = tcColdWakeSts = tcColdWakeData = 0;
+	if (cpuModel != 0x8C && cpuModel != 0x8D) { tcColdWhy = 5; return; }
+	if (lastSleepType != kSleepTypeDeepIdleGpu) { tcColdWhy = 6; return; }
+	const DispState &d = dispAtSleep;
+	if (!d.valid || !(d.reg[kDispDcEn] & 8) || d.reg[kDispPw1] != 0 || d.reg[kDispPw2] != 0) { tcColdWhy = 2; return; }
+	if (iomMap && iomOff) {
+		uint32_t v[kMaxTbt];
+		iomRead(v);
+		for (uint32_t p = 0; p < kMaxTbt; p++)
+			if (v[p] != 0xFFFFFFFF && (v[p] >> 31)) { tcColdWhy = 3; return; }
+	}
+	uint32_t data = 0;
+	if (!pcodeTcCold(false, tcColdSleepSts, data)) { tcColdWhy = 4; return; }
+	tcColdDone = true;
+	tcColdWhy = 1;
+}
+
+void S0ixStandby::tcColdWake()
+{
+	if (!tcColdDone) return;
+	tcColdDone = false;
+	uint16_t cmd = gpuDev->configRead16(kIOPCIConfigCommand);
+	bool enabled = false;
+	if (!(cmd & kIOPCICommandMemorySpace)) {
+		gpuDev->configWrite16(kIOPCIConfigCommand, (UInt16)(cmd | kIOPCICommandMemorySpace));
+		enabled = true;
+	}
+	if (!pcodeTcCold(true, tcColdWakeSts, tcColdWakeData)) tcColdWhy = 7;   // block again failed
+	if (enabled) gpuDev->configWrite16(kIOPCIConfigCommand, cmd);
+	tcColdCount++;
+}
+
 // Which DMC image is in program RAM. Known only for Tiger Lake (CPU model
 // 0x8C/0x8D; issue #3, WhateverXe #157): Apple's TGL framebuffer loads its
 // built-in image (program[0] 0x0b004040, SSP base 0x6fc0); Intel's
@@ -622,6 +692,17 @@ void S0ixStandby::publishDisplay()
 	}
 	dispFormat(now, buf, sizeof(buf));
 	setProperty("Display power now", buf);
+	if (tcColdTest) {
+		static const char *const kTcName[] = {
+			"waiting for a sleep", "unblocked at sleep, blocked again at wake",
+			"skipped: display core up at sleep (no DC9 / power wells on)", "skipped: a Type-C port connected",
+			"skipped: PCODE mailbox busy or command failed at sleep", "off: not Tiger Lake",
+			"skipped: not a Deep Idle sleep", "BLOCK AGAIN AT WAKE FAILED: Type-C displays may not work until reboot",
+		};
+		snprintf(buf, sizeof(buf), "%s (sleep mbox 0x%08x, wake mbox 0x%08x data 0x%08x, %u sleeps)",
+		         kTcName[tcColdWhy < 8 ? tcColdWhy : 0], tcColdSleepSts, tcColdWakeSts, tcColdWakeData, tcColdCount);
+		setProperty("TC-cold test", buf);
+	}
 	if (refclkWA) {
 		static const char *const kRefclkName[] = {
 			"waiting for a sleep", "set at sleep, cleared at wake",
