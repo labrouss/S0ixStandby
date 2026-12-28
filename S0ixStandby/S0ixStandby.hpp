@@ -469,6 +469,8 @@ private:
 	bool tbtDiag {false}, tbtPm {false}, tbtSearched {false};
 	bool tbtReleased[kMaxTbt] {};
 	bool tbtKicked {false};
+	char tbtOwner[96] {};   // Thunderbolt controller(s) another driver owns (e.g. OpenUSB4): never touched
+	static bool tbtDriverName(IOPCIDevice *dev, char *out, size_t cap);
 	uint32_t tbtIomBefore[kMaxTbt] {}, tbtIomAfter[kMaxTbt] {};
 	const char *tbtNote[kMaxTbt] {};
 	TbtSnap tbtAtSleep {}, tbtAfterSleep {}, tbtAtWake {}, tbtAfterWake {};

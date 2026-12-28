@@ -179,7 +179,7 @@ if [ "$SHORT" -eq 0 ] && [ -n "$PC10" ] && [ "$PC10" -lt 90 ]; then
 		# but not cleanly; PC8 until reboot. The IOM keeps the dock's HPD as
 		# the sign of it. -s0ixtbtpm restarts and stops it: PC10 again.
 		say "PC10 only ${PC10} % and a Type-C port still reports HPD from Thunderbolt with nothing connected (TBT last sleep):" \
-		    "the Thunderbolt firmware was used (a dock) and didn't shut down cleanly. Add -s0ixtbtpm (experimental, BOOT-ARGS)."
+		    "the Thunderbolt firmware was used (a dock) and didn't shut down cleanly; a reboot clears it. -s0ixtbtpm (experimental) sometimes helps, not reliably (BOOT-ARGS)."
 	elif arg -s0ixpcidump; then
 		say "PC10 only ${PC10} % with -s0ixpcidump set: that flag can itself keep the package shallow (E16: PC3 with it, PC10 99 % without, #14)." \
 		    "Compare a sleep without it first; if PC10 recovers, narrow it down with -s0ixpcidump s0ixpcidumpmask=1, =2, =4 (BOOT-ARGS)."

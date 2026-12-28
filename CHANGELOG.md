@@ -1,6 +1,24 @@
 # Changelog
 
-## 0.12.2 (unreleased)
+## 0.12.3 (unreleased)
+
+- `-s0ixtbtpm`, `-s0ixtbtdiag` and `-s0ixtcssrtd3` never touch a Thunderbolt
+  controller another driver owns (e.g. OpenUSB4): `TBT` / `TCSS RTD3` say
+  which driver has it and that the option is off. This is checked again at
+  every sleep, for a driver that binds after the boot search. `-s0ixtcssrtd3`
+  would otherwise cut the controller's DMA power under that driver.
+- Docs: `-s0ixtbtpm` doesn't reliably fix the PC8 after a dock session. On
+  the EliteBook 840 G8 it gave PC10 in 4 of 5 runs on one day, then PC8 in
+  every one of ~260 rounds the next (20 s and 60 s sleeps, with and without
+  `-s0ixpcidump -s0ixpmcdump`, also together with `-s0ixtcssrtd3`). The
+  firmware restart runs each time (FW_READY within ms) but the package stays at
+  PC8. Still open; a reboot clears it. The display freezes seen in this test
+  series also happened while awake with the dock's monitors and no sleep since
+  boot (WhateverXe `-wex-tbt-dp`), so they aren't S0ixStandby's.
+- `s0ix-suggest`: the stale-HPD hint says a reboot clears it and that
+  `-s0ixtbtpm` only sometimes helps.
+
+## 0.12.2 (2026-12-28)
 
 - The wake-time iGPU reset (Tiger Lake default) also steps aside for
   WhateverXe's CSB resync: when the boot-arg `-wex-tgl-s0-csb-resync` is set

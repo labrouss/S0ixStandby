@@ -140,7 +140,13 @@ void S0ixStandby::tbtFind()
 		uint16_t did = (uint16_t)(id >> 16);
 		uint32_t cls = dev->configRead32(kIOPCIConfigClassCode) >> 8;
 		if (s0ixIsTbtNhi(did) && tbtNhiCount < kMaxTbt) {
-			if (dev->getClient()) continue;   // a driver owns it: leave alone
+			char drv[40];
+			if (tbtDriverName(dev, drv, sizeof(drv))) {   // a driver owns it (e.g. OpenUSB4): leave alone
+				size_t o = strlen(tbtOwner);
+				snprintf(tbtOwner + o, sizeof(tbtOwner) - o, "%sNHI 00:%02x.%x by %s", o ? ", " : "",
+				         dev->getDeviceNumber(), dev->getFunctionNumber(), drv);
+				continue;
+			}
 			UInt8 pm = 0;
 			dev->findPCICapability(kIOPCIPowerManagementCapability, &pm);
 			dev->retain();
@@ -162,7 +168,11 @@ void S0ixStandby::tbtFind()
 	}
 	it->release();
 	char b[200];
-	if (!tbtNhiCount) {
+	if (!tbtNhiCount && tbtOwner[0]) {
+		snprintf(b, sizeof(b), "%s on, but the Thunderbolt controller is driven (%s): off, that driver handles its sleep",
+		         tbtPm ? "-s0ixtbtpm" : "-s0ixtbtdiag", tbtOwner);
+		tbtPm = false;
+	} else if (!tbtNhiCount) {
 		snprintf(b, sizeof(b), "%s on, but no unbound Intel Thunderbolt controller (NHI) on bus 0", tbtPm ? "-s0ixtbtpm" : "-s0ixtbtdiag");
 		tbtPm = false;
 	} else {
@@ -174,10 +184,29 @@ void S0ixStandby::tbtFind()
 		for (uint32_t i = 0; i < tbtRpCount; i++)
 			snAdd(n, sizeof(b), snprintf(b + n, sizeof(b) - n, " 00:%02x.%x", tbtRp[i].slot >> 3, tbtRp[i].slot & 7));
 	}
-	setProperty("TBT", b);
-	LOG("TBT %s", b);
+	if (tbtDiag || tbtPm) {
+		setProperty("TBT", b);
+		LOG("TBT %s", b);
+	}
 	if (tbtDiag || tbtPm) iomFind();
+	if (tcssRtd3 && tbtOwner[0]) {
+		// TG0F/TG1F cut the DMA power under that driver: never with one bound
+		tcssRtd3 = false;
+		snprintf(b, sizeof(b), "-s0ixtcssrtd3 on, but the Thunderbolt controller is driven (%s): off", tbtOwner);
+		setProperty("TCSS RTD3", b);
+		LOG("TCSS RTD3 %s", b);
+	}
 	if (tcssRtd3) tcssFind();
+}
+
+// The driver bound to a PCI function, if any (its class name, else "a driver").
+bool S0ixStandby::tbtDriverName(IOPCIDevice *dev, char *out, size_t cap)
+{
+	IOService *c = dev ? dev->getClient() : nullptr;
+	if (!c) return false;
+	const char *n = c->getMetaClass() ? c->getMetaClass()->getClassName() : nullptr;
+	snprintf(out, cap, "%s", n ? n : "a driver");
+	return true;
 }
 
 // A Thunderbolt root port with something behind it: link up (DLLLA) or a
@@ -373,12 +402,21 @@ void S0ixStandby::tbtSleep()
 	tbtKicked = false;
 	tcssValid = false;
 	if (lastSleepType != kSleepTypeDeepIdle) return;
-	if (tcssRtd3) tcssSleep();
+	// A driver can bind after the boot search: check again at every sleep.
+	bool owned = false;
+	for (uint32_t i = 0; i < tbtNhiCount; i++) owned |= tbtNhi[i].dev->getClient() != nullptr;
+	if (tcssRtd3 && !owned) tcssSleep();
+	else if (tcssRtd3) {
+		for (uint32_t g = 0; g < kTcssGroups; g++) tcssOff[g] = false;   // nothing to turn back on at wake
+		tcssValid = true;
+		tcssNote = "Thunderbolt controller now has a driver: left alone";
+	}
 	if (!tbtNhiCount || (!tbtDiag && !tbtPm)) return;
 	tbtSnap(tbtAtSleep);
 	if (!tbtPm) return;
 	for (uint32_t i = 0; i < tbtNhiCount; i++) {
 		IOPCIDevice *d = tbtNhi[i].dev;
+		if (d->getClient()) { tbtNote[i] = "a driver bound it after boot: left alone"; continue; }
 		uint32_t c22 = d->configRead32(kVsCap22);
 		if (tbtAtSleep.connected) { tbtNote[i] = "device connected: left alone"; continue; }
 		if (c22 == 0xFFFFFFFF) { tbtNote[i] = "config unreadable"; continue; }
