@@ -88,7 +88,7 @@ static const char *const kResetName[] = {
 	"skipped: no verdict", "failed: forcewake timeout", "failed: GDRST timeout",
 	"skipped: GPU not accessible at wake", "skipped: no accelerator active (nothing to do)",
 	"skipped: not a Deep Idle wake",
-	"skipped: WhateverXe keeps the retained GT (TGLS0SleepHookRouted)",
+	"skipped: WhateverXe handles the retained GT",
 };
 static const uint32_t kSleepTypeDeepIdleGpu = 7;   // kIOPMSleepTypeDeepIdle
 
@@ -228,6 +228,8 @@ bool S0ixStandby::setupGPU()
 	// WhateverXe. Elsewhere (Ice Lake, Alder/Raptor Lake, NootedGreen, ...)
 	// it stays off unless asked for with -s0ixgpureset.
 	bool tgl = cpuModel == 0x8C || cpuModel == 0x8D;
+	uint32_t dummy = 0;
+	gpuWexResyncArg = PE_parse_boot_argn("-wex-tgl-s0-csb-resync", &dummy, sizeof(dummy));
 	bool resetDefaultOff = gpuReset && !tgl && !gpuResetForced;
 	if (resetDefaultOff) gpuReset = false;
 	gpuDev = found;
@@ -235,10 +237,12 @@ bool S0ixStandby::setupGPU()
 	gpuPmCap = pm;
 	gpuMMIO = reinterpret_cast<volatile uint8_t *>(map->getVirtualAddress());
 
-	char buf[128];
+	char buf[160];
 	uint32_t id = found->configRead32(kIOPCIConfigVendorID);
 	snprintf(buf, sizeof(buf), "00:02.0 %04x:%04x, %s%s", id & 0xFFFF, id >> 16,
-	         gpuReset ? "reset on Deep Idle wake if state kept"
+	         gpuReset ? (gpuWexResyncArg && !gpuResetForced
+	                         ? "no reset while WhateverXe's -wex-tgl-s0-csb-resync is on (-s0ixgpureset forces it)"
+	                         : "reset on Deep Idle wake if state kept (not while WhateverXe handles the retained GT)")
 	                  : resetDefaultOff ? "no reset (tested on Tiger Lake only; -s0ixgpureset enables it)"
 	                                    : "no reset (-s0ixnogpureset)",
 	         gpuProbe ? ", full probe + NVRAM record" : "");
@@ -276,15 +280,25 @@ void S0ixStandby::gpuCapture(GpuState &s, bool writeCanary, const GpuState *ref)
 	if (!ref) gpuRestoreDecode(s);
 }
 
-// WhateverXe with the retained-CSB fix (#203: the IGInterruptBridge
-// systemWillSleep hook) wakes on the GT state Deep Idle kept and publishes
-// TGLS0SleepHookRouted=true on the registry root. Resetting the GT behind it
-// would undo that, so the wake-time reset steps aside (-s0ixgpureset still
-// forces it). Read in onSleep, before the sleep action.
+// WhateverXe handles a GT that kept its state through Deep Idle itself
+// (#203): its retained-CSB / CSB resync path keeps the engine queues when the
+// hardware is unchanged. Resetting the GT behind it defeats that (WhateverXe
+// then falls back to a full initialization) and, with both active, an
+// EliteBook 840 G8 saw two display freezes after dock sessions; 140 cycles with
+// WhateverXe's resync alone were clean. So the wake-time reset steps aside when
+// any of WhateverXe's signals is there (-s0ixgpureset still forces it):
+//   TGLS0SleepHookRouted = true on the registry root (IGInterruptBridge hook)
+//   TGLCSBWakeContinuity on the registry root (per-engine wake decisions)
+//   the boot-arg -wex-tgl-s0-csb-resync (WhateverXe's opt-in for the resync)
+// Read in onSleep, before the sleep action (registry reads only).
 bool S0ixStandby::gpuDriverKeepsState()
 {
+	gpuSkipWhy = nullptr;
 	IORegistryEntry *root = IORegistryEntry::getRegistryRoot();
-	return root && root->getProperty("TGLS0SleepHookRouted") == kOSBooleanTrue;
+	if (root && root->getProperty("TGLS0SleepHookRouted") == kOSBooleanTrue) gpuSkipWhy = "TGLS0SleepHookRouted";
+	else if (root && root->getProperty("TGLCSBWakeContinuity")) gpuSkipWhy = "TGLCSBWakeContinuity";
+	else if (gpuWexResyncArg) gpuSkipWhy = "-wex-tgl-s0-csb-resync";
+	return gpuSkipWhy != nullptr;
 }
 
 // Sleep action: all drivers are asleep (Apple's accelerator stopped the engines).
@@ -454,6 +468,8 @@ void S0ixStandby::publishGPU()
 		if (snap.gpuResetResult == 1 || snap.gpuResetResult == 5)
 			snprintf(buf, sizeof(buf), "%s in %u us (engines ready 0x%x)",
 			         kResetName[snap.gpuResetResult], snap.gpuResetUs, snap.gpuEnginesReady);
+		else if (snap.gpuResetResult == 9 && gpuSkipWhy)
+			snprintf(buf, sizeof(buf), "%s (%s; -s0ixgpureset forces the reset)", kResetName[9], gpuSkipWhy);
 		else
 			snprintf(buf, sizeof(buf), "%s", kResetName[snap.gpuResetResult < kResetCount ? snap.gpuResetResult : 0]);
 		setProperty("GPU reset", buf);

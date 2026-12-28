@@ -220,6 +220,8 @@ private:
 	GpuState gpuAtSleep {}, gpuAtWake {};
 	bool gpuIdleAtSleep {false};             // no accelerator programmed the GT
 	bool gpuSkipForDriver {false};           // WhateverXe keeps the retained GT: no reset
+	bool gpuWexResyncArg {false};            // boot-arg -wex-tgl-s0-csb-resync seen at start
+	const char *gpuSkipWhy {nullptr};        // which WhateverXe signal made the reset step aside
 	uint32_t gpuVerdict {0};                 // 0 unknown, 1 retained, 2 lost power, 3 PCI config reset, 4 not checked
 	uint32_t gpuResetResult {0}, gpuResetUs {0}, gpuEnginesReady {0};
 	uint32_t gpuResetCount {0}, gpuRetainedCount {0};

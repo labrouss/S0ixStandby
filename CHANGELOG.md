@@ -1,6 +1,19 @@
 # Changelog
 
-## 0.12.1 (unreleased)
+## 0.12.2 (unreleased)
+
+- The wake-time iGPU reset (Tiger Lake default) also steps aside for
+  WhateverXe's CSB resync: when the boot-arg `-wex-tgl-s0-csb-resync` is set
+  or WhateverXe publishes `TGLCSBWakeContinuity`, not only
+  `TGLS0SleepHookRouted`. WhateverXe keeps the engine queues of a GT that kept
+  its state through Deep Idle; resetting the GT behind it forced a full
+  initialization on every wake. On an EliteBook 840 G8 with both active the
+  display froze twice after dock sessions (rings idle, a context declared
+  hung, `Flip called without enabling VBL`); with the resync alone 140 cycles
+  were clean. `GPU reset` names the signal; `-s0ixgpureset` still forces it.
+- `s0ix-status`: shows `TGLCSBWakeContinuity` next to `TGLS0SleepHookRouted`.
+
+## 0.12.1 (2026-12-28)
 
 - `-s0ixpwrbtnwake`: also clears the `PWRBTN_STS` that ended the halt, at the
   wake action after the wake source is read. On a control-method power button
