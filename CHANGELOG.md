@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.12.1 (unreleased)
+
+- `-s0ixpwrbtnwake`: also clears the `PWRBTN_STS` that ended the halt, at the
+  wake action after the wake source is read. On a control-method power button
+  (PNP0C0C, FADT PWR_BUTTON = 1) macOS never clears this fixed bit; with it
+  set, later sleeps woke at once after a few power-button wakes (Surface
+  Laptop 3, #36).
+- Docs (`-s0ixtbtpm`, PLATFORMS): not every dock session leaves the stale
+  Thunderbolt HPD behind. Without the flag it's PC8 when a port keeps it, and
+  PC10 when none does (EliteBook 840 G8, 20 of 20 rounds after one such
+  session); 0.12.0 said "PC8 every time".
+
 ## 0.12.0 (2026-12-27)
 
 Thunderbolt (integrated, Ice Lake and later; no macOS driver for its

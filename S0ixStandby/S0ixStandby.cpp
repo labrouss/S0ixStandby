@@ -2105,6 +2105,11 @@ IOReturn S0ixStandby::callPlatformFunction(const OSSymbol *functionName, bool wa
 				wakeInfoValid = true;
 				haltGpeRestore();
 			}
+			// -s0ixpwrbtnwake: clear the PWRBTN_STS that ended the halt (write 1),
+			// after the wake source was read above. On a control-method power
+			// button (FADT PWR_BUTTON = 1) macOS never clears this fixed bit,
+			// and a set bit made later sleeps wake at once (Surface Laptop 3, #36).
+			if (pwrbtnArmed && pm1StsPort && (inw(pm1StsPort) & kPm1PwrbtnEn)) outw(pm1StsPort, kPm1PwrbtnEn);
 			if (pmcDump && counterPage && pmcHaltValid) {
 				for (uint32_t i = 0; i < 1024; i++) pmcAtActive[i] = counterPage[i];
 				pmcActiveValid = true;
