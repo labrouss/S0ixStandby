@@ -1,6 +1,17 @@
 # Changelog
 
-## 0.12.3 (unreleased)
+## 0.12.4 (unreleased)
+
+- `-s0ixlanulp` now also works on the CNP–TGP I219 path when the ME firmware
+  is valid (FWSM bit 15): the H2ME ULP request Linux's
+  `e1000_enable_ulp_lpt_lp()` makes on every pch_lpt+ I219, after the PHY
+  steps of the S0ix entry flow (so the ME can't take the PHY away from MDIC
+  in the middle of them). At wake ULP is undone first, before the PHY writes
+  of the exit flow: no macOS driver re-inits the PHY afterwards as Linux
+  does. Under Linux on a Latitude 5420 (TGL, I219-LM) SLP_S0 needs both ULP
+  and the S0ix flow (59 s of 60 vs 0), #14.
+
+## 0.12.3 (2026-12-29)
 
 - `-s0ixtcssrtd3` (experimental) now does what Linux's ACPI power resources do
   after the Thunderbolt groups: the TCSS D3cold resource `D3C` (`TCOF` at the

@@ -615,10 +615,25 @@ const char *S0ixStandby::i219Entry(LanDev &l)
 			l.s0ixSkipped = true;
 			return l.s0ixDiag;
 		}
-		if (lanUlp) note = "S0ix entry done (ULP not applied: only the ME path is implemented)";
 		if (reach[0] == 'r') {                 // "reached …": it had to act
 			snprintf(l.s0ixDiag, sizeof(l.s0ixDiag), "S0ix entry done (PHY %s; STATUS 0x%08x)", reach, e1kR(m, 0x8));
 			note = l.s0ixDiag;
+		}
+		// -s0ixlanulp on CNP-TGP (#14): Linux e1000_enable_ulp_lpt_lp() asks the
+		// ME for ULP (H2ME ULP + enforce) on every pch_lpt+ I219 whose firmware
+		// is valid, before the S0ix entry flow. Here after the PHY writes, so the
+		// ME can't take the PHY away from MDIC in the middle of them; Linux
+		// doesn't wait for the ME either. Firmware not valid: no ULP (Linux would
+		// drive the PHY itself; not implemented).
+		if (lanUlp) {
+			const uint32_t fw = e1kR(m, kE1kFwsm);
+			if (fw & kE1kFwValid) {
+				e1kSet(m, kE1kH2me, kE1kH2meUlp | kE1kH2meEnforce, 0);
+				l.ulpReq = true;
+			} else {
+				snprintf(l.s0ixDiag, sizeof(l.s0ixDiag), "S0ix entry done (ULP not applied: firmware not valid, FWSM 0x%08x)", fw);
+				note = l.s0ixDiag;
+			}
 		}
 		e1kSet(m, kE1kExtcnf, kE1kGatePhyCfg, 0);
 		e1kSet(m, kE1kDpgfr, 1u << 2, 0);
@@ -635,6 +650,18 @@ const char *S0ixStandby::i219Entry(LanDev &l)
 	static const uint32_t kFifo[] = { kE1kTdfh, kE1kTdft, kE1kTdfhs, kE1kTdfts, kE1kTdfpc,
 	                                  kE1kRdfh, kE1kRdft, kE1kRdfhs, kE1kRdfts, kE1kRdfpc };
 	for (uint32_t off : kFifo) if (e1kR(m, off)) e1kW(m, off, 0);
+	if (l.ulpReq && !l.s0ixMe) {
+		uint32_t i = 0;
+		while (!(e1kR(m, kE1kFwsm) & kE1kFwsmUlpDone) && i < 20) { IODelay(10000); i++; }
+		const uint32_t fwsm = e1kR(m, kE1kFwsm);
+		if (fwsm & kE1kFwsmUlpDone)
+			snprintf(l.s0ixDiag, sizeof(l.s0ixDiag), "S0ix entry done (ULP configured by the ME after %u ms; FWSM 0x%08x, H2ME 0x%08x)",
+			         i * 10, fwsm, e1kR(m, kE1kH2me));
+		else
+			snprintf(l.s0ixDiag, sizeof(l.s0ixDiag), "S0ix entry done (ULP requested, not yet confirmed at 200 ms; FWSM 0x%08x, H2ME 0x%08x)",
+			         fwsm, e1kR(m, kE1kH2me));
+		note = l.s0ixDiag;
+	}
 	return note;
 }
 
@@ -666,6 +693,23 @@ const char *S0ixStandby::i219Exit(LanDev &l)
 			note = l.s0ixExitDiag;
 		}
 	} else {
+		const char *ulpNote = nullptr;
+		char ulpBuf[96];
+		if (l.ulpReq) {
+			// e1000_disable_ulp_lpt_lp(force) with valid firmware, first: Linux
+			// re-inits the PHY later in resume; no macOS driver does, and the PHY
+			// writes below need it out of ULP.
+			e1kSet(m, kE1kH2me, kE1kH2meEnforce, kE1kH2meUlp);
+			uint32_t j = 0;
+			while ((e1kR(m, kE1kFwsm) & kE1kFwsmUlpDone) && j < 100) { IODelay(10000); j++; }
+			const uint32_t fwsm = e1kR(m, kE1kFwsm);
+			const bool clr = !(fwsm & kE1kFwsmUlpDone);
+			if (clr) e1kSet(m, kE1kH2me, 0, kE1kH2meEnforce);
+			l.ulpReq = false;
+			if (clr) snprintf(ulpBuf, sizeof(ulpBuf), "ULP cleared after %u ms", j * 10);
+			else snprintf(ulpBuf, sizeof(ulpBuf), "ULP_CFG_DONE still set after 1 s (FWSM 0x%08x)", fwsm);
+			ulpNote = ulpBuf;
+		}
 		e1kSet(m, kE1kDpgfr, 0, 1u << 2);
 		e1kW(m, kE1kCtrlExt, e1kR(m, kE1kCtrlExt) & 0xFFF7FFFFu);
 		e1kMacExit(m);
@@ -701,6 +745,12 @@ const char *S0ixStandby::i219Exit(LanDev &l)
 			}
 			// The MAC side of the SMBus force is ours to undo in any case.
 			e1kSet(m, kE1kCtrlExt, 0, kE1kForceSmbus);
+		}
+		if (ulpNote) {
+			char head[sizeof(l.s0ixExitDiag)];
+			snprintf(head, sizeof(head), "%s", note);   // note may be s0ixExitDiag itself
+			snprintf(l.s0ixExitDiag, sizeof(l.s0ixExitDiag), "%s, %s", head, ulpNote);
+			note = l.s0ixExitDiag;
 		}
 	}
 	if (l.s0ixMe) e1kMacExit(m);

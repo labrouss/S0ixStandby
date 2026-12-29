@@ -44,7 +44,7 @@
 //                          D3hot if left in D0, bus mastering off, Intel
 //                          CTRL_EXT.DRV_LOAD cleared; restored at wake (#14)
 //              -s0ixlansmbfirst  with -s0ixlans0ix: force SMBus before the K1 writes
-//              -s0ixlanulp       with -s0ixlans0ix: PHY ULP over the ME (ADP+ I219, ME valid)
+//              -s0ixlanulp       with -s0ixlans0ix: PHY ULP over the ME (I219 CNP+ with valid ME firmware)
 //              -s0ixlanphyreach  with -s0ixlans0ix: LANPHYPC toggle when the PHY doesn't answer
 //              -s0ixlpssd3 Intel LPSS functions (I2C, UART, SPI) left in D0 by their
 //                          driver to D3hot for the Deep Idle halt, header and LPSS
