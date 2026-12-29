@@ -267,6 +267,8 @@ private:
 	PmtRegion pmt[kPmtMax] {};
 	PmtBar pmtBars[kPmtMaxBars] {};
 	uint32_t pmtCount {0}, pmtBarCount {0};
+	char pmtSeen[600] {};          // DVSEC / VSEC capabilities found, for the status line
+	uint32_t pmtSeenLen {0};
 	IOMemoryMap *pmtBar(IOPCIDevice *dev, uint8_t bir);
 	void pmtAddEntries(IOPCIDevice *dev, uint16_t did, uint8_t quirks, uint8_t entries, uint8_t entrySize, uint32_t table);
 	void setupPmt();

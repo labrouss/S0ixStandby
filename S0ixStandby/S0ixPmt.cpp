@@ -142,40 +142,54 @@ void S0ixStandby::setupPmt()
 			const uint16_t did = (uint16_t)(id >> 16);
 			const uint8_t quirks = pmtQuirks(did);
 			const uint32_t before = pmtCount;
-			// DVSEC first, then VSEC, as Linux's probe.
+			// DVSEC first, then VSEC, as Linux's probe. The extended capability
+			// list is walked directly from 0x100 (IOPCIFamily's finder wants
+			// extended IDs as negative values; walking needs no such detail).
 			for (int pass = 0; pass < 2 && pmtCount == before; pass++) {
-				const UInt32 cap = pass == 0 ? kExtCapDvsec : kExtCapVsec;
-				IOByteCount pos = 0;
-				for (int guard = 0; guard < 16; guard++) {
-					const IOByteCount prev = pos;
-					if (!dev->extendedFindPCICapability(cap, &pos) || !pos || pos <= prev) break;
-					const uint32_t h1 = dev->extendedConfigRead32(pos + 4);
-					uint16_t vid = 0, capId = 0;
-					uint8_t rev = 0;
-					if (pass == 0) {   // DVSEC: header 1 = vendor / rev / length, header 2 = ID
-						vid = (uint16_t)(h1 & 0xFFFF);
-						rev = (uint8_t)((h1 >> 16) & 0xF);
-						capId = (uint16_t)(dev->extendedConfigRead32(pos + 8) & 0xFFFF);
-					} else {           // VSEC: ID / rev / length in one header
-						vid = 0x8086;
-						capId = (uint16_t)(h1 & 0xFFFF);
-						rev = (uint8_t)((h1 >> 16) & 0xF);
-					}
-					if (vid == 0x8086 && rev == 1 && capId == kVsecTelemetry) {
+				const uint16_t want = pass == 0 ? kExtCapDvsec : kExtCapVsec;
+				uint32_t pos = 0x100;
+				for (int guard = 0; guard < 64 && pos >= 0x100 && pos <= 0xFFC; guard++) {
+					const uint32_t ext = dev->extendedConfigRead32(pos);
+					if (ext == 0 || ext == 0xFFFFFFFF) break;
+					const uint32_t next = ext >> 20;
+					if ((ext & 0xFFFF) == want) {
+						const uint32_t h1 = dev->extendedConfigRead32(pos + 4);
+						uint16_t vid, capId;
+						uint8_t rev;
+						if (pass == 0) {   // DVSEC: header 1 = vendor / rev / length, header 2 = ID
+							vid = (uint16_t)(h1 & 0xFFFF);
+							rev = (uint8_t)((h1 >> 16) & 0xF);
+							capId = (uint16_t)(dev->extendedConfigRead32(pos + 8) & 0xFFFF);
+						} else {           // VSEC: ID / rev / length in one header
+							vid = 0x8086;
+							capId = (uint16_t)(h1 & 0xFFFF);
+							rev = (uint8_t)((h1 >> 16) & 0xF);
+						}
 						const uint32_t w = dev->extendedConfigRead32(pos + 8);
 						const uint8_t entries = (uint8_t)((w >> 16) & 0xFF), entrySize = (uint8_t)(w >> 24);
-						pmtAddEntries(dev, did, quirks, entries, entrySize, dev->extendedConfigRead32(pos + 0xC));
+						const uint32_t table = dev->extendedConfigRead32(pos + 0xC);
+						if (pmtSeenLen < sizeof(pmtSeen) - 1)
+							pmtSeenLen += (uint32_t)snprintf(pmtSeen + pmtSeenLen, sizeof(pmtSeen) - pmtSeenLen,
+							    "%s00:%02x.%x %04x %s@0x%x id %u rev %u entries %u size %u table 0x%08x",
+							    pmtSeenLen ? "; " : "", dev->getDeviceNumber(), dev->getFunctionNumber(), did,
+							    pass == 0 ? "DVSEC" : "VSEC", pos, capId, rev, entries, entrySize, table);
+						if (pmtSeenLen >= sizeof(pmtSeen)) pmtSeenLen = sizeof(pmtSeen) - 1;
+						if (vid == 0x8086 && rev == 1 && capId == kVsecTelemetry)
+							pmtAddEntries(dev, did, quirks, entries, entrySize, table);
 					}
+					if (next <= pos) break;
+					pos = next;
 				}
 			}
 			if (pmtCount > before) dev->retain();
 		}
 		it->release();
 	}
-	char b[400];
+	char b[900];
 	size_t n = 0;
 	if (!pmtCount) {
-		snprintf(b, sizeof(b), "on (-s0ixpmtdump), but no Intel telemetry (PMT) region on bus 0");
+		snprintf(b, sizeof(b), "on (-s0ixpmtdump), but no Intel telemetry (PMT) region on bus 0%s%s",
+		         pmtSeen[0] ? "; seen: " : " (no DVSEC / VSEC on any Intel bus-0 function)", pmtSeen);
 	} else {
 		snAdd(n, sizeof(b), snprintf(b + n, sizeof(b) - n, "on (-s0ixpmtdump): %u region(s)", pmtCount));
 		for (uint32_t i = 0; i < pmtCount; i++)
