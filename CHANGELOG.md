@@ -10,6 +10,9 @@
   of the exit flow: no macOS driver re-inits the PHY afterwards as Linux
   does. Under Linux on a Latitude 5420 (TGL, I219-LM) SLP_S0 needs both ULP
   and the S0ix flow (59 s of 60 vs 0), #14.
+- `-s0ixpcidump`: functions removed since the boot scan (a dock unplugged
+  after booting with it attached) no longer show up as "not read at sleep"
+  in `PCIe link PM at sleep`; they made a dock look still connected.
 
 ## 0.12.3 (2026-12-29)
 

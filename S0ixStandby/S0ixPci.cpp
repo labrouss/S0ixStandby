@@ -47,7 +47,7 @@ static inline void snCat(char *buf, size_t cap, size_t &n, int r)
 void S0ixStandby::pciCapture(PciRec &r)
 {
 	r.valid = false;
-	if (!r.dev) return;
+	if (!r.dev || r.dev->isInactive()) return;   // removed since the boot scan
 	IOPCIDevice *d = r.dev;
 	r.pmcsr = r.pmCap ? d->configRead16(r.pmCap + 4) : 0xFFFF;
 	if (r.pmcsr == 0xFFFF && d->configRead32(kIOPCIConfigVendorID) == 0xFFFFFFFF) return;
@@ -160,6 +160,7 @@ void S0ixStandby::publishPci(const char *key, bool atSleep)
 	char line[384];
 	for (uint32_t k = 0; k < pciCount; k++) {
 		const PciRec &r = pci[k];
+		if (r.dev && r.dev->isInactive()) continue;   // removed since the boot scan
 		if (atSleep && r.sleepSkipped) {
 			snprintf(line, sizeof(line), "%02x:%02x.%x %04x:%04x: not read at sleep (behind a PCIe link: "
 			         "a read can keep the link awake; s0ixpcidumpmask=15 reads it)", r.bus, r.slot, r.fn, r.vid, r.did);
@@ -182,6 +183,9 @@ void S0ixStandby::pciSleep()
 		r.sleepValid = false;
 		r.sleepSkipped = false;
 		if (!r.dev) continue;
+		// Removed since the boot scan (a dock unplugged, a hot-unplugged card):
+		// nothing to read or to list.
+		if (r.dev->isInactive()) continue;
 		// A config read to a function behind a PCIe link brings the link out of
 		// L1 / L1.2 at the sleep action, and on some platforms it doesn't go back:
 		// ThinkPad E16 Gen 3, both NVMe root ports with L1.2 -> package PC3 99 %,
