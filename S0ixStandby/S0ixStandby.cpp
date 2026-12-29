@@ -511,6 +511,7 @@ bool S0ixStandby::start(IOService *provider)
 	{ uint32_t v = 0; if (PE_parse_boot_argn("s0ixhdapg", &v, sizeof(v))) { hdaPgValue = v; hdaPgSet = true; } }
 	refclkWA = bootArg("-s0ixrefclk");
 	tcColdTest = bootArg("-s0ixtccold");
+	pmtDump = bootArg("-s0ixpmtdump");
 	acNoRtc = bootArg("-s0ixacnortc");
 	ecWake = bootArg("-s0ixecwake");
 	uint32_t fn = 0;
@@ -688,6 +689,7 @@ void S0ixStandby::stop(IOService *provider)
 	}
 	OSSafeReleaseNULL(lidDev);
 	releaseTbt();
+	releasePmt();
 	if (publishTimer) {
 		publishTimer->cancelTimeout();
 		if (workLoop) workLoop->removeEventSource(publishTimer);
@@ -2749,6 +2751,7 @@ void S0ixStandby::battTimerFired(OSObject *owner, IOTimerEventSource *sender)
 		if (self->pciDump || self->l12Enabled) self->setupPciDump();
 		if ((self->sataSlumber || self->sataD3) && !self->pciDump && !self->l12Enabled) self->setupSata();
 		if ((self->tbtDiag || self->tbtPm || self->tcssRtd3) && !self->tbtSearched) self->tbtFind();
+		if (self->pmtDump && !self->pmtSearched) self->setupPmt();
 		self->publishLog();
 		sender->setTimeoutMS(60000);
 	}
@@ -2791,6 +2794,7 @@ void S0ixStandby::onSleep()
 	if (pciDump && (pciDumpMask & 4)) sataSleep();
 	if (lastSleepType == kSleepTypeDeepIdle) pmeSleep(); else pmeSleepValid = false;
 	tbtSleep();      // Deep Idle only (checked inside)
+	pmtSleep();      // Deep Idle only (checked inside); telemetry as the halt will see it
 	if (lastSleepType == kSleepTypeDeepIdle) sataD3Sleep();   // last: MMIO reads all-ones after this
 	lpmSleepValid = false;
 	// The LPM registers sit in the same PMC page as the SLP_S0 counter only
@@ -2834,6 +2838,7 @@ void S0ixStandby::onSleep()
 void S0ixStandby::onWake()
 {
 	trace(kTraceWakeStart);
+	pmtWake();         // read-only, first: the telemetry counters as the sleep left them
 	ecFilterWake();
 	pmeWake();         // read-only, before any driver clears PME_Status (#9)
 	tbtWake();         // FORCE_POWER back on where -s0ixtbtpm cleared it; -s0ixtcssrtd3 power resources back on
@@ -2946,6 +2951,7 @@ void S0ixStandby::publishTimerFired(OSObject *owner, IOTimerEventSource *sender)
 		self->sataPublishWake();
 		self->pmePublish();
 		self->tbtPublish();
+		self->pmtPublish();
 		self->publish();
 		// The framebuffer restores the display a few seconds after the wake
 		// action: take a second look once it should be done.

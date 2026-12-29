@@ -29,7 +29,7 @@ sed "s/__VERSION__/$VERSION/g" Info.plist > "$APP/Contents/Info.plist"
 printf 'APPL????' > "$APP/Contents/PkgInfo"
 # The scripts the app runs (s0ix-suggest.sh --json, s0ix-status.sh); they read
 # ../VERSION, so it goes next to the scripts folder.
-cp ../macos/*.sh "$APP/Contents/Resources/scripts/"
+cp ../macos/*.sh ../macos/*.py "$APP/Contents/Resources/scripts/"
 cp ../VERSION "$APP/Contents/Resources/VERSION"
 # The Help pane reads the boot-args table from the docs (one source).
 cp ../docs/BOOT-ARGS.md "$APP/Contents/Resources/BOOT-ARGS.md"
@@ -60,7 +60,7 @@ ROOT=$OUT/pkgroot
 SUPPORT="$ROOT/Library/Application Support/S0ixStandby"
 mkdir -p "$ROOT/Applications" "$SUPPORT/scripts"
 ditto "$APP" "$ROOT/Applications/S0ixStandby.app"
-cp ../macos/*.sh "$SUPPORT/scripts/"
+cp ../macos/*.sh ../macos/*.py "$SUPPORT/scripts/"
 cp ../VERSION "$SUPPORT/VERSION"
 pkgbuild --analyze --root "$ROOT" "$OUT/component.plist"
 plutil -replace 0.BundleIsRelocatable -bool false "$OUT/component.plist"

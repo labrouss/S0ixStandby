@@ -1,6 +1,24 @@
 # Changelog
 
-## 0.12.4 (unreleased)
+## 0.13.0 (unreleased)
+
+- `-s0ixpmtdump` (read only): Intel PMT telemetry, the PCU / PMC hardware
+  counters, read in full last at the Deep Idle sleep action and first at
+  wake. Discovery and quirks as Linux's `intel_vsec` / `pmt_telemetry`
+  (DVSEC / VSEC telemetry capability on an Intel bus-0 function; table-shift
+  and early-client addressing for the TGL / ADL / RPL telemetry function).
+  `PMT telemetry`, `PMT last sleep`, raw snapshots in `PMT last sleep data`.
+  For a sleep that stays at PC8 where another reaches PC10: the counters
+  that differ point at the unit that holds the package.
+- App: a **PMT telemetry** view: the counters that moved during the last
+  sleep, saving sleeps by name, comparing two of them, copying the result.
+- `macos/pmt-diff.py`: the same from the shell (`--save NAME`, `A B`,
+  `--list`), in the same folder and format as the app; `s0ix-status.sh`
+  shows the PMT section and the top counters.
+- Everything from the unreleased 0.12.4 below (`-s0ixlanulp` on CNP–TGP,
+  the `-s0ixpcidump` fix for removed functions).
+
+## 0.12.4 (folded into 0.13.0)
 
 - `-s0ixlanulp` now also works on the CNP–TGP I219 path when the ME firmware
   is valid (FWSM bit 15): the H2ME ULP request Linux's

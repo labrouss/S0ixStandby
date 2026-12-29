@@ -255,6 +255,26 @@ private:
 	// -s0ixtccold (experiment, Tiger Lake): PCODE TC-cold unblock at the Deep
 	// Idle sleep action, block again first at wake (the display driver's
 	// own state stays as it was).
+	// -s0ixpmtdump (S0ixPmt.cpp): PMT telemetry regions, read at the Deep
+	// Idle sleep action and first at wake.
+	static constexpr uint32_t kPmtMax = 4, kPmtMaxBars = 4, kPmtMaxBytes = 32768;
+	struct PmtRegion {
+		IOPCIDevice *dev; uint16_t did; IOMemoryMap *map; uint64_t off;
+		uint32_t guid, size, bytes; uint32_t *atSleep, *atWake;
+	};
+	struct PmtBar { IOPCIDevice *dev; uint8_t bir; IOMemoryMap *map; };
+	bool pmtDump {false}, pmtSearched {false}, pmtSleptAt {false}, pmtValid {false};
+	PmtRegion pmt[kPmtMax] {};
+	PmtBar pmtBars[kPmtMaxBars] {};
+	uint32_t pmtCount {0}, pmtBarCount {0};
+	IOMemoryMap *pmtBar(IOPCIDevice *dev, uint8_t bir);
+	void pmtAddEntries(IOPCIDevice *dev, uint16_t did, uint8_t quirks, uint8_t entries, uint8_t entrySize, uint32_t table);
+	void setupPmt();
+	void pmtRead(bool atWake);
+	void pmtSleep();
+	void pmtWake();
+	void pmtPublish();
+	void releasePmt();
 	bool tcColdTest {false}, tcColdDone {false};
 	uint8_t tcColdWhy {0};                    // 0 waiting, 1 done, 2 display up, 3 port connected, 4 mailbox busy/failed, 5 not TGL, 6 not Deep Idle
 	uint32_t tcColdSleepSts {0}, tcColdWakeSts {0}, tcColdWakeData {0}, tcColdCount {0};

@@ -9,6 +9,7 @@ extension AppModel {
         case tests = "Tests"
         case suggestions = "What to try next"
         case details = "Details"
+        case pmt = "PMT telemetry"
         case setup = "Setup check"
         case report = "Report for GitHub"
         case help = "Help"
@@ -22,6 +23,7 @@ extension AppModel {
             case .tests: return "stopwatch"
             case .suggestions: return "lightbulb"
             case .details: return "list.bullet.rectangle"
+            case .pmt: return "waveform.path.ecg"
             case .setup: return "checklist"
             case .report: return "doc.text"
             case .help: return "questionmark.circle"
@@ -62,6 +64,7 @@ struct MainWindow: View {
                     case .tests: TestsView()
                     case .suggestions: SuggestionsView()
                     case .details: DetailsView()
+                    case .pmt: PmtView()
                     case .setup: SetupView()
                     case .report: ReportView()
                     case .help: HelpView()

@@ -33,6 +33,8 @@ enum DetailSections {
             "PCI-PM L1.2 (sleep)", "PCI-PM L1.2 last sleep", "PME status at wake", "TPM CRB",
             "SATA link PM", "SATA Slumber", "SATA D3", "SATA DevSleep exit",
             "TBT", "TBT IOM", "TBT last sleep", "TCSS RTD3", "TCSS RTD3 last sleep"], note: nil),
+        Block(id: "PMT telemetry", keys: ["PMT telemetry", "PMT last sleep"],
+              note: "-s0ixpmtdump; the counters themselves are in the PMT telemetry view."),
         Block(id: "GPU", keys: [
             "GPU", "GPU state after sleep", "GPU reset", "GPU reset count", "GPU retained count",
             "GPU registers at sleep", "GPU registers at wake", "GPU NVRAM record"], note: nil),
@@ -55,7 +57,7 @@ enum DetailSections {
 
     /// Keys that are IOKit plumbing or too big to show as text.
     static func hidden(_ key: String) -> Bool {
-        key == "S0ixPlatforms" || key.hasPrefix("IO") || key.hasPrefix("CFBundle") || key.hasPrefix("OSBundle")
+        key == "S0ixPlatforms" || key == "PMT last sleep data" || key.hasPrefix("IO") || key.hasPrefix("CFBundle") || key.hasPrefix("OSBundle")
     }
 
     static func describe(_ value: Any) -> String {

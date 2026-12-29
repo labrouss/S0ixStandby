@@ -76,6 +76,17 @@ if echo "$P" | grep -q '"PCIe link PM'; then
     echo
   done
 fi
+echo "== PMT telemetry (-s0ixpmtdump)"
+ioreg -rd1 -c S0ixStandby -w0 | grep -E '"PMT (telemetry|last sleep)" =' || echo "  (off: add -s0ixpmtdump)"
+if ioreg -rd1 -c S0ixStandby -w0 | grep -q '"PMT last sleep data"'; then
+  if command -v python3 >/dev/null 2>&1; then
+    python3 "$(dirname "$0")/pmt-diff.py" --top 15 | sed 's/^/  /'
+    echo "  (save a sleep: pmt-diff.py --save pc10; compare: pmt-diff.py pc10 pc8)"
+  else
+    echo "  (python3 not found: install the Xcode Command Line Tools for the counter list)"
+  fi
+fi
+echo
 echo "== Deep Idle"
 ioreg -rd1 -c IOPMrootDomain | grep -E 'IOPMDeepIdleSupported|IOPMSystemSleepType'
 echo

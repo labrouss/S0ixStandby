@@ -199,6 +199,8 @@ enum Relevance {
         case "-s0ixpcidump": return ["PME status at wake"]
         case "-s0ixtbtdiag", "-s0ixtbtpm": return ["TBT", "TBT IOM", "TBT last sleep"]
         case "-s0ixtcssrtd3": return ["TCSS RTD3", "TCSS RTD3 last sleep"]
+        case "-s0ixpmtdump": return ["PMT telemetry", "PMT last sleep"]
+        case "-s0ixtccold": return ["TC-cold test"]
         case "s0ixhaltgpe": return ["Halt GPEs", "Halt GPEs last sleep", "Lid device"]
         case "s0ixlidpoll": return ["Lid poll", "Lid device"]
         default: return []
