@@ -15,6 +15,12 @@
 - `macos/pmt-diff.py`: the same from the shell (`--save NAME`, `A B`,
   `--list`), in the same folder and format as the app; `s0ix-status.sh`
   shows the PMT section and the top counters.
+- `s0ix-suggest.sh` (status script and the app's "What to try next") knows
+  PMT: a shallow sleep on a machine with Intel telemetry and no
+  `-s0ixpmtdump` suggests it; with it on, a PC10 sleep and no saved PC10
+  reference suggests saving it, a shallow sleep suggests comparing it with
+  the saved PC10 one (named in the hint), and no telemetry found suggests
+  removing the flag. Looks in the app's folder, also under sudo.
 - Everything from the unreleased 0.12.4 below (`-s0ixlanulp` on CNP–TGP,
   the `-s0ixpcidump` fix for removed functions).
 

@@ -197,6 +197,45 @@ if [ "$SHORT" -eq 0 ] && [ -n "$PC10" ] && [ "$PC10" -lt 90 ]; then
 		    "the package at PC2/PC3 without appearing in the PCH blocker list."
 	fi
 fi
+# --- PMT telemetry (-s0ixpmtdump) -------------------------------------------
+# When the usual readings don't explain a shallow package, Intel's telemetry
+# can: a PC10 sleep saved as the reference, compared with a shallow one
+# (840 G8 after a dock session: PMC and Type-C state identical, still PC8).
+PMT=$(prop "PMT telemetry")
+PMTDIR="${HOME}/Library/Application Support/S0ixStandby/pmt"
+if [ -n "${SUDO_USER:-}" ] && [ "$(id -u)" -eq 0 ]; then
+	PMTDIR="$(eval echo "~$SUDO_USER")/Library/Application Support/S0ixStandby/pmt"
+fi
+# Name of a saved sleep that reached PC10 (>= 90 %), if any.
+PMTREF=""
+if [ -d "$PMTDIR" ]; then
+	for f in "$PMTDIR"/*.json; do
+		[ -f "$f" ] || continue
+		v=$(grep -oE '"pc10": ?-?[0-9]+' "$f" | grep -oE '\-?[0-9]+$' | head -1)
+		[ -n "$v" ] && [ "$v" -ge 90 ] 2>/dev/null && { PMTREF=$(basename "$f" .json); break; }
+	done
+fi
+if arg -s0ixpmtdump && printf '%s' "$PMT" | grep -q 'no Intel telemetry'; then
+	say "-s0ixpmtdump found no Intel telemetry (PMT) region on this machine: it does nothing here, remove it."
+elif [ "$SHORT" -eq 0 ] && [ -n "$PC10" ]; then
+	if [ "$PC10" -lt 90 ] && ! arg -s0ixpmtdump && has_dev ' 8086:(9a0d|467d|a77d|7d0d|ad0d|647d) '; then
+		say "PC10 only ${PC10} %. If the hints above don't explain it, Intel's telemetry can show which unit holds the package:" \
+		    "boot with -s0ixpmtdump (read only), save a sleep that reaches PC10 and one like this, and compare them" \
+		    "(app: PMT telemetry; shell: macos/pmt-diff.py --save pc10 / --save pc8, then pmt-diff.py pc10 pc8)."
+	elif [ "$PC10" -lt 90 ] && arg -s0ixpmtdump && prop "PMT last sleep" | grep -q 'counters moved'; then
+		if [ -n "$PMTREF" ]; then
+			say "PC10 only ${PC10} % with -s0ixpmtdump on, and \"${PMTREF}\" is a saved PC10 sleep: save this one and compare them" \
+			    "(app: PMT telemetry; shell: macos/pmt-diff.py --save shallow, then pmt-diff.py ${PMTREF} shallow)." \
+			    "Counters that move in only one of the two point at the unit that holds the package."
+		else
+			say "PC10 only ${PC10} % with -s0ixpmtdump on, but no saved sleep that reached PC10 to compare with:" \
+			    "save this one (pmt-diff.py --save shallow), then after a reboot save a PC10 sleep (--save pc10) and compare them."
+		fi
+	elif [ "$PC10" -ge 90 ] && arg -s0ixpmtdump && [ -z "$PMTREF" ] && prop "PMT last sleep" | grep -q 'counters moved'; then
+		say "This sleep reached PC10 with -s0ixpmtdump on: save it as the reference (app: PMT telemetry, or macos/pmt-diff.py --save pc10)," \
+		    "to compare with a shallow sleep later."
+	fi
+fi
 if printf '%s' "$HPET" | grep -q 'can keep SLP_S0 at 0'; then
 	say "HPET comparator fix is off and a stopped HPET has comparator == counter: that keeps SLP_S0 at 0 even at PC10." \
 	    "Remove -s0ixnohpetfix."
