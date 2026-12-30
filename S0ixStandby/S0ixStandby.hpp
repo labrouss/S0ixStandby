@@ -535,6 +535,18 @@ private:
 	IOPCIDevice *tbtOwnedDev[kMaxTbt] {};      // NHIs another driver owns: only read (PMCSR, config save)
 	uint32_t tbtOwnedCount {0};
 	IOPCIDevice *tcssXhci {nullptr};             // TCSS xHCI: class 0C0330 on the same PCI device as an NHI
+	// -s0ixtbtdiag: TCSS xHCI snapshots, read only (S0ixXhci.cpp)
+	IOMemoryMap *xhciMap {nullptr};
+	bool xhciMapTried {false};
+	UInt8 xhciPm {0};
+	char xhciDriver[40] {};
+	char xhciBoot[600] {}, xhciSleep[600] {}, xhciAwake[600] {};
+	void xhciSetup();
+	void xhciSnap(char *b, size_t cap);
+	void xhciBootSnap();
+	void xhciSleepSnap();
+	void xhciPublish(bool awake);
+	void releaseXhci();
 	IOACPIPlatformDevice *tcssXhcAcpi {nullptr}; // its ACPI node (TXHC), for SD3C
 	bool tcssHaveD3c {false}, tcssD3cDid {false};
 	uint8_t tcssD3cWhy {0};

@@ -15,16 +15,37 @@
 - `macos/pmt-diff.py`: the same from the shell (`--save NAME`, `A B`,
   `--list`), in the same folder and format as the app; `s0ix-status.sh`
   shows the PMT section and the top counters.
+- `linux/pmt-capture.py`: the same telemetry across one Linux s2idle sleep
+  (`/sys/class/intel_pmt`), saved in the same JSON format, so a Linux sleep
+  can be compared with macOS ones in `pmt-diff.py` or the app.
 - `s0ix-suggest.sh` (status script and the app's "What to try next") knows
   PMT: a shallow sleep on a machine with Intel telemetry and no
   `-s0ixpmtdump` suggests it; with it on, a PC10 sleep and no saved PC10
   reference suggests saving it, a shallow sleep suggests comparing it with
   the saved PC10 one (named in the hint), and no telemetry found suggests
   removing the flag. Looks in the app's folder, also under sudo.
-- Everything from the unreleased 0.12.4 below (`-s0ixlanulp` on CNP–TGP,
-  the `-s0ixpcidump` fix for removed functions).
+- `-s0ixtbtdiag` also reads the Type-C xHCI (00:0d.0 on Tiger Lake, found
+  as the USB controller next to the Thunderbolt NHI), read only: `TCSS xHCI`
+  at the first setup check, at the sleep action and awake after the wake,
+  with its D-state and, in D0, USBCMD / USBSTS and each port's PORTSC. It
+  carries a dock's USB and stays after the dock is unplugged, so a fresh boot
+  and a sleep after a dock session can be compared in one boot.
+- `macos/dock-diff.sh`: snapshots of the I/O Registry (IOService, IOUSB) and
+  system_profiler's USB / Thunderbolt / PCI view before, during and after a
+  dock session; lists what is still registered after the unplug that wasn't
+  there before, and the kernel log from the unplug on.
+- PLATFORMS: PC8 after a Thunderbolt dock session on the EliteBook 840 G8 is
+  recorded as a known limitation with what is ruled out (also WhateverXe's
+  Type-C references, anything left in the I/O Registry, and a clean eject
+  before unplugging) and the PMT counters that mark it.
+- Corrected the `-s0ixtbtpm` notes in the source and `s0ix-suggest.sh`: the
+  firmware restart isn't a reliable fix for PC8 after a dock session
+  (BOOT-ARGS already said so).
+- `-s0ixpcidump`: functions removed since the boot scan (a dock unplugged
+  after booting with it attached) no longer show up as "not read at sleep"
+  in `PCIe link PM at sleep`; they made a dock look still connected.
 
-## 0.12.4 (folded into 0.13.0)
+## 0.12.4 (2026-12-29)
 
 - `-s0ixlanulp` now also works on the CNP–TGP I219 path when the ME firmware
   is valid (FWSM bit 15): the H2ME ULP request Linux's
@@ -34,9 +55,6 @@
   of the exit flow: no macOS driver re-inits the PHY afterwards as Linux
   does. Under Linux on a Latitude 5420 (TGL, I219-LM) SLP_S0 needs both ULP
   and the S0ix flow (59 s of 60 vs 0), #14.
-- `-s0ixpcidump`: functions removed since the boot scan (a dock unplugged
-  after booting with it attached) no longer show up as "not read at sleep"
-  in `PCIe link PM at sleep`; they made a dock look still connected.
 
 ## 0.12.3 (2026-12-29)
 

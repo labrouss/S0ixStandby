@@ -177,7 +177,8 @@ if [ "$SHORT" -eq 0 ] && [ -n "$PC10" ] && [ "$PC10" -lt 90 ]; then
 	elif printf '%s' "$(prop "TBT last sleep")" | grep -q '^sleep: nothing connected.*HPD-TBT' && ! arg -s0ixtbtpm; then
 		# 840 G8: after a dock session the Thunderbolt firmware stops by itself
 		# but not cleanly; PC8 until reboot. The IOM keeps the dock's HPD as
-		# the sign of it. -s0ixtbtpm restarts and stops it: PC10 again.
+		# the sign of it. -s0ixtbtpm restarts and stops it: PC10 in 4 of 5
+		# runs one day, PC8 in ~260 rounds the next, so not a reliable fix.
 		say "PC10 only ${PC10} % and a Type-C port still reports HPD from Thunderbolt with nothing connected (TBT last sleep):" \
 		    "the Thunderbolt firmware was used (a dock) and didn't shut down cleanly; a reboot clears it. -s0ixtbtpm (experimental) sometimes helps, not reliably (BOOT-ARGS)."
 	elif arg -s0ixpcidump; then

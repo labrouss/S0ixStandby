@@ -24,7 +24,7 @@ jobs:
       - name: ShellCheck
         run: shellcheck -S warning linux/*.sh macos/*.sh tools/*.sh app/build.sh
       - name: Python scripts
-        run: python3 -m py_compile macos/*.py
+        run: python3 -m py_compile macos/*.py linux/*.py
 
       - name: Compile SSDTs
         run: |

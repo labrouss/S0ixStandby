@@ -20,8 +20,10 @@
 //               840 G8). The sign of it is a Type-C port that still reports
 //               HPD from Thunderbolt in the IOM with nothing connected. Then
 //               the firmware is started (FORCE_POWER, wait for FW_READY, as
-//               Linux at every resume) and stopped with the same sequence:
-//               PC10 again (840 G8, either port). The HPD itself stays.
+//               Linux at every resume) and stopped with the same sequence.
+//               840 G8: PC10 in 4 of 5 runs on one day, then PC8 in all of
+//               ~260 rounds the next, so it is not a reliable fix and the PC8
+//               case is still open. The HPD itself stays.
 // -s0ixtcssrtd3 experimental: the firmware's own Type-C Thunderbolt group
 //               power resources (Intel TcssSsdt: TBT0 = DMA0 + root ports
 //               0/1, TBT1 = DMA1 + root ports 2/3) _OFF at the Deep Idle
@@ -179,6 +181,7 @@ void S0ixStandby::tbtFind()
 		if (sib) { xhciCand[x]->retain(); tcssXhci = xhciCand[x]; }
 	}
 	it->release();
+	xhciBootSnap();   // -s0ixtbtdiag: the TCSS xHCI before any dock use, normally
 	char b[200];
 	bool wantTbt = tbtDiag || tbtPm;   // -s0ixtcssrtd3 alone doesn't publish TBT
 	if (!tbtNhiCount && tbtOwner[0]) {
@@ -415,6 +418,7 @@ void S0ixStandby::tbtSleep()
 	tbtKicked = false;
 	tcssValid = false;
 	if (lastSleepType != kSleepTypeDeepIdle) return;
+	xhciSleepSnap();   // -s0ixtbtdiag, read only: before -s0ixtcssrtd3 can change its power
 	// A driver can bind after the boot search: check again at every sleep.
 	if (tcssRtd3) tcssSleep();   // checks a bound driver's D-state itself
 	if (!tbtDiag && !tbtPm) return;
@@ -509,6 +513,7 @@ void S0ixStandby::tbtWake()
 void S0ixStandby::tbtPublish()
 {
 	if (tcssRtd3) tcssPublish();
+	if (xhciSleep[0]) xhciPublish(true);
 	if (!tbtAtSleep.valid) return;
 	bool any = false;
 	for (uint32_t i = 0; i < tbtNhiCount; i++) any |= tbtReleased[i];
@@ -576,6 +581,7 @@ void S0ixStandby::releaseTbt()
 	for (uint32_t g = 0; g < kTcssGroups; g++) OSSafeReleaseNULL(tcssDma[g]);
 	for (uint32_t i = 0; i < tbtOwnedCount; i++) OSSafeReleaseNULL(tbtOwnedDev[i]);
 	tbtOwnedCount = 0;
+	releaseXhci();
 	OSSafeReleaseNULL(tcssXhci);
 	OSSafeReleaseNULL(tcssXhcAcpi);
 }

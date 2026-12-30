@@ -32,7 +32,7 @@ enum DetailSections {
             "LAN PCI power state", "RTS522A PM", "RTS524A PM", "RTS525A PM", "D3 unbound devices", "D3 devices",
             "PCI-PM L1.2 (sleep)", "PCI-PM L1.2 last sleep", "PME status at wake", "TPM CRB",
             "SATA link PM", "SATA Slumber", "SATA D3", "SATA DevSleep exit",
-            "TBT", "TBT IOM", "TBT last sleep", "TCSS RTD3", "TCSS RTD3 last sleep"], note: nil),
+            "TBT", "TBT IOM", "TBT last sleep", "TCSS xHCI", "TCSS RTD3", "TCSS RTD3 last sleep"], note: nil),
         Block(id: "PMT telemetry", keys: ["PMT telemetry", "PMT last sleep"],
               note: "-s0ixpmtdump; the counters themselves are in the PMT telemetry view."),
         Block(id: "GPU", keys: [
