@@ -24,6 +24,12 @@
   reference suggests saving it, a shallow sleep suggests comparing it with
   the saved PC10 one (named in the hint), and no telemetry found suggests
   removing the flag. Looks in the app's folder, also under sudo.
+- `-s0ixlans0ix` also has the PMC ignore the GbE LTR for the Deep Idle halt
+  (restored at wake), as Linux's `cnl_suspend()` does on every suspend: with
+  a cable attached the GbE LTR blocks PC10. On a Latitude 5420 with the cable
+  in: PC8 99 % → PC10 99 % (SLP_S0 still needs the cable out, also under
+  Linux), #14 (ethermcman). Tiger Lake and Alder / Raptor Lake, where the
+  kext has the PMC LTR map; `s0ixltrignore=<mask>`, also `0`, replaces it.
 - `-s0ixtbtdiag` also reads the Type-C xHCI (00:0d.0 on Tiger Lake, found
   as the USB controller next to the Thunderbolt NHI), read only: `TCSS xHCI`
   at the first setup check, at the sleep action and awake after the wake,

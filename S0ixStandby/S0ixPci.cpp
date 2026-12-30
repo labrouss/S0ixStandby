@@ -293,10 +293,22 @@ void S0ixStandby::publishLtr()
 	arr->release();
 }
 
+// -s0ixlans0ix also ignores the PCH GbE LTR for the halt, as Linux's
+// cnl_suspend() does on every suspend (Cannon Lake PCH and later: cnp, tgl, adl,
+// mtl): "Due to a hardware limitation, the GBE LTR blocks PC10 when a cable is
+// attached." Undone at wake, so the NIC's runtime latency is unchanged (Linux
+// moved it from probe to suspend for that reason). Found by name in this CPU's
+// PMC LTR map. s0ixltrignore=<mask>, also 0, replaces it.
 void S0ixStandby::setupLtrIgnore()
 {
+	if (lanS0ix && !ltrIgnoreArg && ltrPageOk()) {
+		uint32_t count = 0;
+		const LtrName *map = ltrMap(cpuModel, count);
+		for (uint32_t i = 0; map && i < count && i < 32; i++)
+			if (!strcmp(map[i].name, "GIGABIT_ETHERNET")) { ltrIgnoreMask |= 1u << i; ltrIgnoreAuto = true; break; }
+	}
 	if (!ltrIgnoreMask) return;
-	char buf[200];
+	char buf[260];
 	if (!ltrPageOk()) {
 		setProperty("LTR ignore", "s0ixltrignore set, but no PMC LTR map for this CPU (TGL/ADL/RPL only)");
 		ltrIgnoreMask = 0;
@@ -309,6 +321,8 @@ void S0ixStandby::setupLtrIgnore()
 	n += (size_t)snprintf(buf, sizeof(buf), "0x%x for the Deep Idle halt:", ltrIgnoreMask);
 	for (uint32_t i = 0; i < count && n + 1 < sizeof(buf); i++)
 		if ((ltrIgnoreMask >> i) & 1) snCat(buf, sizeof(buf), n, snprintf(buf + n, sizeof(buf) - n, " %s", map[i].name));
+	if (ltrIgnoreAuto)
+		snCat(buf, sizeof(buf), n, snprintf(buf + n, sizeof(buf) - n, " (from -s0ixlans0ix, as Linux's cnl_suspend; s0ixltrignore=0 turns it off)"));
 	setProperty("LTR ignore", buf);
 	LOG("LTR ignore %s", buf);
 	// Writable mapping of the same PMC page (the meter's mapping is read-only by intent).

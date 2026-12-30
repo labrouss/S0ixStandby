@@ -502,7 +502,7 @@ bool S0ixStandby::start(IOService *provider)
 	if (sataDevslp) sataSlumber = true;   // DevSleep is entered from Slumber (CAP2.DESO)
 	l12Enabled = bootArg("-s0ixl12");
 	l12ClkPM = l12Enabled && bootArg("-s0ixclkpm");
-	{ uint32_t m = 0; if (PE_parse_boot_argn("s0ixltrignore", &m, sizeof(m))) ltrIgnoreMask = m; }
+	{ uint32_t m = 0; if (PE_parse_boot_argn("s0ixltrignore", &m, sizeof(m))) { ltrIgnoreMask = m; ltrIgnoreArg = true; } }
 	{ uint32_t d = 0; if (PE_parse_boot_argn("s0ixishdelay", &d, sizeof(d)) && d <= 3600) ishDelayS = d; }
 	if (!solPM) setProperty("SOL PCI PM", "off (-s0ixnosold3)");
 	{ uint32_t m = 0; if (PE_parse_boot_argn("s0ixhdacg", &m, sizeof(m))) hdaCgMask = m; }

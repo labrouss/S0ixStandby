@@ -453,6 +453,8 @@ private:
 	bool ltrHaltValid {false};
 	uint32_t ltrIgnoreMask {0}, ltrIgnoreSaved {0}, ltrIgnoreHalt {0};
 	bool ltrIgnoreSet {false}, ltrIgnoreDone {false};
+	bool ltrIgnoreArg {false};   // s0ixltrignore given (also =0): no automatic bits
+	bool ltrIgnoreAuto {false};  // GbE bit added by -s0ixlans0ix
 	IOMemoryMap *ltrWMap {nullptr};
 	bool ltrPageOk() const;
 	void ltrCaptureHalt();
