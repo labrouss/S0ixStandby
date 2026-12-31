@@ -1,6 +1,25 @@
 # Changelog
 
-## 0.13.0 (unreleased)
+## 0.13.1 (unreleased)
+
+- `-s0ixlans0ix` also has the PMC ignore the GbE LTR for the Deep Idle halt
+  (restored at wake), as Linux's `cnl_suspend()` does on every suspend: with
+  a cable attached the GbE LTR blocks PC10. On a Latitude 5420 with the cable
+  in: PC8 99 % → PC10 99 % (SLP_S0 still needs the cable out, also under
+  Linux), #14 (ethermcman). Tiger Lake and Alder / Raptor Lake, where the
+  kext has the PMC LTR map. An explicit `s0ixltrignore=<mask>` adds to it, so
+  a card reader's `0x2` keeps the GbE bit; `s0ixltrignore=0` turns it off
+  (ethermcman's suggestion). Overnight on the Latitude 5420 (cable out):
+  SLP_S0 99.6 % over 15 h, ~0.5 W, the same as with the NIC disabled.
+- BOOT-ARGS: after `-s0ixrtsxpm`, shut down fully once before moving to a
+  card reader driver: a warm restart may keep the reader's card detect off
+  (RTS525A, #14).
+- PLATFORMS: the EliteBook 840 G8 dock PC8 note also rules out the OpenCore
+  ACPI changes: no SSDT of this firmware calls `_OSI`, and with HP's
+  `_PTS`/`_WAK` skipped for the Deep Idle sleep as Linux s2idle does (also
+  `_WAK`'s SMI 0xEA91) it is still PC8.
+
+## 0.13.0 (2026-12-30)
 
 - `-s0ixpmtdump` (read only): Intel PMT telemetry, the PCU / PMC hardware
   counters, read in full last at the Deep Idle sleep action and first at
@@ -24,12 +43,6 @@
   reference suggests saving it, a shallow sleep suggests comparing it with
   the saved PC10 one (named in the hint), and no telemetry found suggests
   removing the flag. Looks in the app's folder, also under sudo.
-- `-s0ixlans0ix` also has the PMC ignore the GbE LTR for the Deep Idle halt
-  (restored at wake), as Linux's `cnl_suspend()` does on every suspend: with
-  a cable attached the GbE LTR blocks PC10. On a Latitude 5420 with the cable
-  in: PC8 99 % → PC10 99 % (SLP_S0 still needs the cable out, also under
-  Linux), #14 (ethermcman). Tiger Lake and Alder / Raptor Lake, where the
-  kext has the PMC LTR map; `s0ixltrignore=<mask>`, also `0`, replaces it.
 - `-s0ixtbtdiag` also reads the Type-C xHCI (00:0d.0 on Tiger Lake, found
   as the USB controller next to the Thunderbolt NHI), read only: `TCSS xHCI`
   at the first setup check, at the sleep action and awake after the wake,

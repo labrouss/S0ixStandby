@@ -298,10 +298,11 @@ void S0ixStandby::publishLtr()
 // mtl): "Due to a hardware limitation, the GBE LTR blocks PC10 when a cable is
 // attached." Undone at wake, so the NIC's runtime latency is unchanged (Linux
 // moved it from probe to suspend for that reason). Found by name in this CPU's
-// PMC LTR map. s0ixltrignore=<mask>, also 0, replaces it.
+// PMC LTR map. s0ixltrignore=<mask> adds to it (a card reader's 0x2 keeps the
+// GbE bit, #14); s0ixltrignore=0 turns it off.
 void S0ixStandby::setupLtrIgnore()
 {
-	if (lanS0ix && !ltrIgnoreArg && ltrPageOk()) {
+	if (lanS0ix && !(ltrIgnoreArg && !ltrIgnoreMask) && ltrPageOk()) {
 		uint32_t count = 0;
 		const LtrName *map = ltrMap(cpuModel, count);
 		for (uint32_t i = 0; map && i < count && i < 32; i++)
@@ -322,7 +323,7 @@ void S0ixStandby::setupLtrIgnore()
 	for (uint32_t i = 0; i < count && n + 1 < sizeof(buf); i++)
 		if ((ltrIgnoreMask >> i) & 1) snCat(buf, sizeof(buf), n, snprintf(buf + n, sizeof(buf) - n, " %s", map[i].name));
 	if (ltrIgnoreAuto)
-		snCat(buf, sizeof(buf), n, snprintf(buf + n, sizeof(buf) - n, " (from -s0ixlans0ix, as Linux's cnl_suspend; s0ixltrignore=0 turns it off)"));
+		snCat(buf, sizeof(buf), n, snprintf(buf + n, sizeof(buf) - n, " (GIGABIT_ETHERNET from -s0ixlans0ix, as Linux's cnl_suspend; s0ixltrignore=0 turns it off)"));
 	setProperty("LTR ignore", buf);
 	LOG("LTR ignore %s", buf);
 	// Writable mapping of the same PMC page (the meter's mapping is read-only by intent).
